@@ -65,3 +65,79 @@ def test_api_flow():
     assert c.post("/api/demo").status_code == 200
     assert c.get("/api/insights").json()["summary"]["total"] > 100
     assert c.post("/api/upload", files={"file": ("bad.exe", b"x")}).status_code == 400
+
+
+def test_pain_point_prioritization():
+    from app.nlp.pain_points import summarize_pain_points
+
+    df = pd.DataFrame([
+        {
+            "id": 1,
+            "type": "pain_point",
+            "theme": "Performance",
+            "text": "The app loads slowly",
+            "source": "google_play",
+            "date": "2026-11-25",
+        },
+        {
+            "id": 2,
+            "type": "pain_point",
+            "theme": "Performance",
+            "text": "Loading takes too long",
+            "source": "google_play",
+            "date": "2026-11-26",
+        },
+        {
+            "id": 3,
+            "type": "pain_point",
+            "theme": "Performance",
+            "text": "The dashboard is slow",
+            "source": "notion",
+            "date": "2026-11-27",
+        },
+        {
+            "id": 4,
+            "type": "pain_point",
+            "theme": "Navigation",
+            "text": "Navigation is confusing",
+            "source": "google_play",
+            "date": "2026-11-27",
+        },
+    ])
+
+    results = summarize_pain_points(df)
+
+    assert len(results) == 2
+
+    performance = next(
+        item for item in results
+        if item["theme"] == "Performance"
+    )
+
+    assert performance["mentions"] == 3
+    assert performance["source_count"] == 2
+    assert performance["recent_mentions"] == 3
+    assert 0 <= performance["priority_score"] <= 100
+    assert performance["priority_label"] in [
+        "high", "medium", "low"
+    ]
+
+
+def test_pain_points_handle_missing_dates():
+    from app.nlp.pain_points import summarize_pain_points
+
+    df = pd.DataFrame([
+        {
+            "id": 1,
+            "type": "pain_point",
+            "theme": "Reliability",
+            "text": "The app crashes",
+            "source": "google_play",
+        }
+    ])
+
+    results = summarize_pain_points(df)
+
+    assert len(results) == 1
+    assert results[0]["recent_mentions"] == 0
+    assert results[0]["priority_score"] >= 0
