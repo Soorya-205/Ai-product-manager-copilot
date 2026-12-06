@@ -1,55 +1,248 @@
+
 import type { Insights } from "../types";
 
-const SENT_COLORS: Record<string, string> = { positive: "#16a477", neutral: "#e7a23b", negative: "#e66d66" };
+const SENT_COLORS: Record<string, string> = {
+  positive: "#16a477",
+  neutral: "#e7a23b",
+  negative: "#e66d66",
+};
+
+const STAT_STYLES = [
+  { icon: "◉", color: "purple" },
+  { icon: "⚑", color: "red" },
+  { icon: "✧", color: "blue" },
+  { icon: "◎", color: "green" },
+];
+
+function formatNumber(value: number): string {
+  return new Intl.NumberFormat().format(value);
+}
 
 export function StatCards({ s }: { s: Insights["summary"] }) {
   const items = [
-    ["Feedback analysed", s.total, `${s.date_from} to ${s.date_to}`],
-    ["Pain points", s.pain_points, "Problems customers report"],
-    ["Feature requests", s.feature_requests, "Ideas and asks"],
-    ["Themes detected", s.themes_detected, "Recurring pain-point topics"],
+    {
+      label: "Feedback analysed",
+      value: s.total,
+      hint: "Total customer responses",
+    },
+    {
+      label: "Pain points",
+      value: s.pain_points,
+      hint: "Customer problems identified",
+    },
+    {
+      label: "Feature requests",
+      value: s.feature_requests,
+      hint: "Product improvement ideas",
+    },
+    {
+      label: "Themes detected",
+      value: s.themes_detected,
+      hint: "Recurring customer topics",
+    },
   ] as const;
-  return (
-    <div className="stats">
-      {items.map(([label, value, hint]) => (
-        <div className="stat" key={label}><div className="top">{label}</div><strong>{value}</strong><small>{hint}</small></div>
-      ))}
-    </div>
-  );
-}
 
-export function SentimentDonut({ sentiment }: { sentiment: Insights["sentiment"] }) {
-  const total = Object.values(sentiment).reduce((a, b) => a + b, 0) || 1;
-  let acc = 0;
-  const stops = ["positive", "neutral", "negative"].map((k) => {
-    const from = acc; acc += ((sentiment[k] ?? 0) / total) * 100;
-    return `${SENT_COLORS[k]} ${from}% ${acc}%`;
-  });
+  const dateRange =
+    s.date_from && s.date_to
+      ? `${s.date_from} – ${s.date_to}`
+      : "Date range unavailable";
+
   return (
-    <div className="panel">
-      <h3>Sentiment</h3><p className="sub">Share of feedback by tone</p>
-      <div className="sentiment">
-        <div className="donut" style={{ background: `conic-gradient(${stops.join(",")})` }}><div><b>{total}</b><small>total</small></div></div>
-        <div className="legend">
-          {["positive", "neutral", "negative"].map((k) => (
-            <span key={k}><i className="dot" style={{ background: SENT_COLORS[k] }} />{k}<b>{sentiment[k] ?? 0}</b></span>
-          ))}
+    <section className="overview-section">
+      <div className="overview-intro">
+        <div>
+          <span className="eyebrow">INTELLIGENCE OVERVIEW</span>
+          <h2>Customer feedback at a glance</h2>
+          <p>Understand what your customers are saying about your product.</p>
         </div>
+
+        <span className="date-range">
+          <span className="date-icon">◷</span>
+          {dateRange}
+        </span>
       </div>
-    </div>
+
+      <div className="stats">
+        {items.map((item, index) => (
+          <article className="stat enhanced-stat" key={item.label}>
+            <div className="stat-heading">
+              <span>{item.label}</span>
+              <span className={`stat-icon ${STAT_STYLES[index].color}`}>
+                {STAT_STYLES[index].icon}
+              </span>
+            </div>
+
+            <strong>{formatNumber(item.value)}</strong>
+            <small>{item.hint}</small>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 
-export function ThemeBars({ themes }: { themes: Insights["themes"] }) {
-  const max = Math.max(1, ...themes.map((t) => t.mentions));
+export function SentimentDonut({
+  sentiment,
+}: {
+  sentiment: Insights["sentiment"];
+}) {
+  const positive = sentiment.positive ?? 0;
+  const neutral = sentiment.neutral ?? 0;
+  const negative = sentiment.negative ?? 0;
+
+  const total = positive + neutral + negative;
+
+  const percentage = (value: number) =>
+    total > 0 ? Math.round((value / total) * 100) : 0;
+
+  const sentimentItems = [
+    { label: "Positive", value: positive, color: SENT_COLORS.positive },
+    { label: "Neutral", value: neutral, color: SENT_COLORS.neutral },
+    { label: "Negative", value: negative, color: SENT_COLORS.negative },
+  ];
+
+  let accumulated = 0;
+
+  const stops = sentimentItems.map((item) => {
+    const start = accumulated;
+    accumulated += total > 0 ? (item.value / total) * 100 : 0;
+
+    return `${item.color} ${start}% ${accumulated}%`;
+  });
+
   return (
-    <div className="panel">
-      <h3>Top pain-point themes</h3><p className="sub">Mentions per theme across all sources</p>
-      {themes.map((t) => (
-        <div className="theme" key={t.theme}>
-          <b>{t.theme}</b><div className="track"><i style={{ width: `${(t.mentions / max) * 100}%` }} /></div><small>{t.mentions}</small>
+    <section className="panel enhanced-panel">
+      <div className="panelhead">
+        <div>
+          <h3>Customer sentiment</h3>
+          <p className="sub">
+            How customers feel about your product
+          </p>
         </div>
-      ))}
-    </div>
+        <span className="pill">Sentiment analysis</span>
+      </div>
+
+      {total === 0 ? (
+        <div className="empty-chart">
+          No sentiment data available yet.
+        </div>
+      ) : (
+        <div className="sentiment enhanced-sentiment">
+          <div
+            className="donut enhanced-donut"
+            style={{
+              background: `conic-gradient(${stops.join(", ")})`,
+            }}
+            role="img"
+            aria-label={`Sentiment distribution: ${percentage(positive)}% positive, ${percentage(neutral)}% neutral, ${percentage(negative)}% negative`}
+          >
+            <div>
+              <b>{formatNumber(total)}</b>
+              <small>Responses</small>
+            </div>
+          </div>
+
+          <div className="legend enhanced-legend">
+            {sentimentItems.map((item) => (
+              <div className="sentiment-row" key={item.label}>
+                <span className="sentiment-label">
+                  <i
+                    className="dot"
+                    style={{ background: item.color }}
+                  />
+                  {item.label}
+                </span>
+
+                <div className="sentiment-value">
+                  <b>{percentage(item.value)}%</b>
+                  <small>{formatNumber(item.value)}</small>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ThemeBars({
+  themes,
+}: {
+  themes: Insights["themes"];
+}) {
+  const sortedThemes = [...themes]
+    .sort((a, b) => b.mentions - a.mentions)
+    .slice(0, 6);
+
+  const max = Math.max(
+    1,
+    ...sortedThemes.map((theme) => theme.mentions)
+  );
+
+  const totalMentions = sortedThemes.reduce(
+    (sum, theme) => sum + theme.mentions,
+    0
+  );
+
+  return (
+    <section className="panel enhanced-panel">
+      <div className="panelhead">
+        <div>
+          <h3>Top customer pain-point themes</h3>
+          <p className="sub">
+            Most frequently identified problem areas
+          </p>
+        </div>
+        <span className="pill">{sortedThemes.length} themes</span>
+      </div>
+
+      {sortedThemes.length === 0 ? (
+        <div className="empty-chart">
+          No recurring themes detected yet.
+        </div>
+      ) : (
+        <>
+          <div className="theme-list">
+            {sortedThemes.map((theme, index) => {
+              const width = (theme.mentions / max) * 100;
+              const share =
+                totalMentions > 0
+                  ? Math.round(
+                      (theme.mentions / totalMentions) * 100
+                    )
+                  : 0;
+
+              return (
+                <div className="enhanced-theme" key={theme.theme}>
+                  <div className="theme-info">
+                    <span className="theme-rank">
+                      {index + 1}
+                    </span>
+
+                    <b title={theme.theme}>{theme.theme}</b>
+
+                    <small>{formatNumber(theme.mentions)}</small>
+                  </div>
+
+                  <div className="enhanced-track">
+                    <div
+                      className="enhanced-track-fill"
+                      style={{ width: `${width}%` }}
+                    />
+                  </div>
+
+                  <span className="theme-share">{share}%</span>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="hint">
+            Showing the six most frequently mentioned themes.
+          </p>
+        </>
+      )}
+    </section>
   );
 }
