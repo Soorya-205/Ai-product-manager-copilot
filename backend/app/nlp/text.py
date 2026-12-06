@@ -2,17 +2,23 @@
 import re
 
 POS = {"love", "great", "good", "helpful", "excellent", "fantastic", "easy", "clean", "intuitive",
-       "quick", "friendly", "enjoy", "amazing", "simple", "clear", "better", "nice", "save"}
+       "quick", "friendly", "enjoy", "amazing", "simple", "clear", "better", "nice", "save",
+       "best", "smooth", "recommend", "perfect", "awesome", "works"}
 NEG = {"slow", "confusing", "confused", "crash", "crashes", "bug", "error", "fails", "failed", "broke",
        "broken", "late", "terrible", "frustrating", "annoying", "unclear", "expensive", "steep",
        "unfair", "lags", "freezes", "unresponsive", "missing", "outdated", "painful", "lost", "useless",
        "unhelpful", "problem", "issue", "difficult", "hard", "stopped", "degraded", "forever", "duplicate",
-       "cannot", "miss", "nobody", "ignored"}
+       "cannot", "miss", "nobody", "ignored", "bad", "cluttered", "complicated", "tiny", "skips", "ruined",
+       "spinning", "disappeared", "loops", "never", "twice"}
 NEGATORS = {"not", "never", "no", "hardly"}
 # stems so "slowly", "crashing", "confusion" are caught too
 POS_STEMS = ("love", "great", "help", "excellen", "fantast", "intuiti", "friend", "enjoy", "amaz")
 NEG_STEMS = ("slow", "crash", "confus", "frustrat", "annoy", "unclear", "expens", "freez", "unrespons",
              "outdat", "painful", "degrad", "fail", "broke", "terribl", "unhelp", "disappoint")
+
+
+def has_issue_stem(tok: str) -> bool:
+    return tok.startswith(NEG_STEMS)
 
 
 def _hit(tok: str, words: set, stems: tuple) -> bool:

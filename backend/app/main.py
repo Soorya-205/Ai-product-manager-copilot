@@ -24,7 +24,10 @@ def _run(filename: str, content: bytes) -> dict:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:  # unreadable / corrupt file
         raise HTTPException(status_code=400, detail=f"Could not read file: {e}")
-    STATE["insights"], STATE["source"] = analyze(df), filename
+    try:
+        STATE["insights"], STATE["source"] = analyze(df), filename
+    except Exception as e:  # show the real reason in the dashboard instead of "Request failed (500)"
+        raise HTTPException(status_code=500, detail=f"Analysis failed: {type(e).__name__}: {e}")
     return STATE["insights"]
 
 

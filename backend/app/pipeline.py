@@ -2,19 +2,20 @@
 from __future__ import annotations
 import pandas as pd
 from .nlp.text import sentiment
-from .nlp.classify import classify
+from .nlp.classifier import classify_all
+from .nlp import embeddings
 from .nlp.themes import extract_themes, taxonomy_theme
 from .nlp.pain_points import summarize_pain_points
 from .nlp.features import cluster_requests
-from .nlp.trends import weekly_counts, classify_trends
+from .nlp.trends import weekly_counts, classify_trends, default_window
 from .validation import validate_against_labels
 
 
 def analyze(df: pd.DataFrame) -> dict:
     df = df.copy()
     df["sentiment"] = df["text"].map(sentiment)
-    ratings = pd.to_numeric(df["rating"], errors="coerce") if "rating" in df.columns else pd.Series([None] * len(df), index=df.index)
-    df["type"] = [classify(t, None if pd.isna(r) else float(r)) for t, r in zip(df["text"], ratings)]
+    ratings = pd.to_numeric(df["rating"], errors="coerce").tolist() if "rating" in df.columns else None
+    df["type"], classifier_used = classify_all(df["text"].tolist(), ratings)
 
     # pain points get full theme extraction; praise only gets known topics (so it never pollutes pain themes)
     df["theme"] = "-"
@@ -41,12 +42,15 @@ def analyze(df: pd.DataFrame) -> dict:
             "themes_detected": int(theme_counts.size),
             "date_from": df["date"].min().date().isoformat(),
             "date_to": df["date"].max().date().isoformat(),
+            "classifier": classifier_used,
+            "embeddings": embeddings.backend(),
         },
         "sentiment": {k: int(v) for k, v in df["sentiment"].value_counts().items()},
         "themes": [{"theme": t, "mentions": int(n)} for t, n in theme_counts.items()],
         "pain_points": summarize_pain_points(df),
         "feature_clusters": feature_clusters,
-        "trends": {"weekly": weekly, "movers": classify_trends(weekly) if weekly["weeks"] else []},
+        "trends": {"weekly": weekly, "movers": classify_trends(weekly) if weekly["weeks"] else [],
+                   "window": default_window(weekly)},
         "feedback": [
             {"id": int(r.id), "date": r.date.date().isoformat(), "source": r.source, "text": r.text,
              "type": r.type, "sentiment": r.sentiment, "theme": r.theme,

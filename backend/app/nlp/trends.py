@@ -4,19 +4,36 @@ import numpy as np
 import pandas as pd
 
 
+def choose_unit(df: pd.DataFrame) -> str:
+    """Weeks for short date ranges (up to ~5 months), months for longer ones."""
+    span = (df["date"].max() - df["date"].min()).days
+    return "week" if span <= 150 else "month"
+
+
 def weekly_counts(df: pd.DataFrame, themes: list[str]) -> dict:
+    """Counts per time bucket. (Name kept for compatibility; buckets are weeks or months, see "unit".)"""
     d = df.copy()
-    d["week"] = d["date"].dt.to_period("W").dt.start_time
-    weeks = pd.date_range(d["week"].min(), d["week"].max(), freq="7D")
-    out = {"weeks": [w.date().isoformat() for w in weeks], "series": {}}
+    unit = choose_unit(d)
+    if unit == "week":
+        d["bucket"] = d["date"].dt.to_period("W").dt.start_time
+        buckets = pd.date_range(d["bucket"].min(), d["bucket"].max(), freq="7D")
+    else:
+        d["bucket"] = d["date"].dt.to_period("M").dt.start_time
+        buckets = pd.date_range(d["bucket"].min(), d["bucket"].max(), freq="MS")
+    out = {"weeks": [w.date().isoformat() for w in buckets], "series": {}, "unit": unit}
     for th in themes:
-        s = d[d["theme"] == th].groupby("week").size().reindex(weeks, fill_value=0)
+        s = d[d["theme"] == th].groupby("bucket").size().reindex(buckets, fill_value=0)
         out["series"][th] = [int(v) for v in s.values]
     return out
 
 
-def classify_trends(weekly: dict, window: int = 4, min_mentions: int = 4) -> list[dict]:
-    """Compare the last `window` weeks with the `window` weeks before; add a regression slope."""
+def default_window(weekly: dict) -> int:
+    return 4 if weekly.get("unit", "week") == "week" else 3
+
+
+def classify_trends(weekly: dict, window: int | None = None, min_mentions: int = 4) -> list[dict]:
+    """Compare the last `window` buckets (weeks or months) with the `window` before; add a regression slope."""
+    window = window or default_window(weekly)
     results = []
     for theme, vals in weekly["series"].items():
         v = np.array(vals, dtype=float)
