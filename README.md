@@ -102,7 +102,7 @@ Open the frontend URL in your browser to access the application.
 ### 5. Stopping the Servers
 
 To stop the servers, press:
-
+ 
 ```bash
 Ctrl + C
 ```
