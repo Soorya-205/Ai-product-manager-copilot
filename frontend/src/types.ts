@@ -17,7 +17,7 @@ export interface Insights {
   themes: { theme: string; mentions: number }[];
   pain_points: PainPoint[];
   feature_clusters: FeatureCluster[];
-  trends: { weekly: { weeks: string[]; series: Record<string, number[]> }; movers: Mover[] };
+  trends: { weekly: { weeks: string[]; series: Record<string, number[]>; unit?: "week" | "month" }; movers: Mover[]; window?: number };
   feedback: FeedbackRow[];
   validation: Validation | null;
 }

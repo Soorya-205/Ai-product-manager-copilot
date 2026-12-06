@@ -20,7 +20,12 @@ function Errors({ title, rows }: { title: string; rows?: ErrorSample[] }) {
 }
 
 export default function ValidationPanel({ v }: { v: Validation | null }) {
-  if (!v) return <div className="panel empty">This data has no <code>label_type</code> column, so accuracy cannot be measured. Load the demo data to see validation.</div>;
+  if (!v) return <div className="panel empty">
+    <h3>No hand labels in this file</h3>
+    <p>Accuracy can only be measured when the imported file has a <code>label_type</code> column filled in by hand
+      (pain_point, feature_request, praise or neutral). Your team's <code>labelled.csv</code> will work.
+      To see how this tab looks right now, import <code>backend/data/heldout_eval.csv</code> or click Load demo data.</p>
+  </div>;
   const g = v.feature_grouping;
   return (
     <div className="stack">

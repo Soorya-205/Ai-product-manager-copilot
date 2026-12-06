@@ -1,15 +1,15 @@
 """Feature request extraction + consolidation (clustering similar requests).
 
 Uses agglomerative clustering with a cosine-distance threshold, so the number
-of groups is discovered, not guessed. Embeddings default to TF-IDF (offline,
-instant); set EMBEDDINGS=st to use sentence-transformers if it is installed.
+of groups is discovered, not guessed. The embedding backend (TF-IDF or
+sentence-transformers) is chosen in embeddings.py.
 """
 from __future__ import annotations
-import os, re
+import re
 import numpy as np
 import pandas as pd
 from sklearn.cluster import AgglomerativeClustering
-from sklearn.feature_extraction.text import TfidfVectorizer
+from . import embeddings
 
 LEADS = re.compile(r"^(please|can you|could you|would love( to have)?|i wish( i could)?|it would be (great|nice|helpful)( to( have)?)?|we need( the ability)?( to)?|add)\b[\s,]*", re.I)
 # light synonym folding so TF-IDF (which only sees words) can match paraphrases
@@ -32,30 +32,28 @@ def normalize_request(text: str) -> str:
     return re.sub(r"\s+", " ", t)
 
 
-def _embed(texts: list[str]):
-    if os.getenv("EMBEDDINGS") == "st":
-        from sentence_transformers import SentenceTransformer
-        return SentenceTransformer("all-MiniLM-L6-v2").encode(texts, normalize_embeddings=True)
-    from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
-    vec = TfidfVectorizer(stop_words=list(ENGLISH_STOP_WORDS | FILLER), ngram_range=(1, 2), sublinear_tf=True)
-    return vec.fit_transform(texts).toarray(), vec
-
-
-def cluster_requests(df: pd.DataFrame, distance_threshold: float = 0.9) -> tuple[pd.Series, list[dict]]:
+def cluster_requests(df: pd.DataFrame, distance_threshold: float | None = None) -> tuple[pd.Series, list[dict]]:
     """Returns (cluster id per feature-request row, cluster summaries)."""
     fr = df[df["type"] == "feature_request"]
     if fr.empty:
         return pd.Series(dtype="Int64"), []
     norm = [normalize_request(t) for t in fr["text"]]
-    emb = _embed(norm)
-    vec = None
-    if isinstance(emb, tuple):
-        emb, vec = emb
-    if len(fr) == 1:
-        labels = np.array([0])
-    else:
-        labels = AgglomerativeClustering(n_clusters=None, metric="cosine", linkage="average",
-                                         distance_threshold=distance_threshold).fit_predict(emb)
+    emb = embeddings.embed(norm, stop_words=FILLER)
+    if distance_threshold is None:
+        distance_threshold = embeddings.default_threshold()
+    # requests like "Please add" have no words left after cleaning (zero vector): cosine clustering
+    # cannot place them, so they go into one "general requests" bucket instead of crashing
+    usable = np.linalg.norm(emb, axis=1) > 1e-9
+    labels = np.full(len(fr), -1)
+    if usable.sum() >= 2:
+        labels[usable] = AgglomerativeClustering(n_clusters=None, metric="cosine", linkage="average",
+                                                 distance_threshold=distance_threshold).fit_predict(emb[usable])
+    elif usable.sum() == 1:
+        labels[usable] = 0
+    generic_id = None
+    if (~usable).any():
+        generic_id = int(labels.max()) + 1
+        labels[~usable] = generic_id
     ids = pd.Series(labels, index=fr.index, name="feature_cluster")
 
     clusters = []
@@ -68,7 +66,8 @@ def cluster_requests(df: pd.DataFrame, distance_threshold: float = 0.9) -> tuple
         weekly = members.groupby(members["date"].dt.to_period("W").dt.start_time).size()
         clusters.append({
             "cluster_id": int(c),
-            "title": fr.iloc[rep_pos]["text"].rstrip(".") ,
+            "title": ("General requests (no specific feature named)" if c == generic_id
+                      else fr.iloc[rep_pos]["text"].rstrip(".")),
             "requests": int(len(members)),
             "unique_sources": int(members["source"].nunique()),
             "example_texts": members["text"].drop_duplicates().head(3).tolist(),

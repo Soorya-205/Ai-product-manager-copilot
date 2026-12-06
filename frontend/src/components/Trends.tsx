@@ -5,6 +5,8 @@ const STATUS_LABEL = { rising: "Rising", falling: "Falling", stable: "Stable", n
 
 export default function Trends({ trends }: { trends: Insights["trends"] }) {
   const { weeks, series } = trends.weekly;
+  const unit = trends.weekly.unit ?? "week";
+  const window = trends.window ?? 4;
   const names = Object.keys(series);
   if (!weeks.length) return <div className="panel empty">Not enough dated feedback to show trends.</div>;
   const W = 640, H = 220, P = 28;
@@ -14,9 +16,9 @@ export default function Trends({ trends }: { trends: Insights["trends"] }) {
   return (
     <div className="stack">
       <div className="panel">
-        <h3>Weekly mentions by theme</h3><p className="sub">Pain-point volume per week</p>
+        <h3>{unit === "month" ? "Monthly" : "Weekly"} mentions by theme</h3><p className="sub">Pain-point volume per {unit}</p>
         <div className="scroll">
-          <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label="Weekly pain-point mentions by theme">
+          <svg viewBox={`0 0 ${W} ${H}`} className="chart" role="img" aria-label="Pain-point mentions by theme over time">
             {[0, 0.5, 1].map((f) => <line key={f} x1={P} x2={W - P} y1={y(max * f)} y2={y(max * f)} stroke="#e9edf4" />)}
             {names.map((n, k) => (
               <polyline key={n} fill="none" stroke={COLORS[k % COLORS.length]} strokeWidth="2"
@@ -31,7 +33,7 @@ export default function Trends({ trends }: { trends: Insights["trends"] }) {
         </div>
       </div>
       <div className="panel">
-        <h3>Movers</h3><p className="sub">Last 4 weeks compared with the 4 weeks before</p>
+        <h3>Movers</h3><p className="sub">Last {window} {unit}s compared with the {window} {unit}s before</p>
         <table className="tbl">
           <thead><tr><th>Theme</th><th>Status</th><th>Recent</th><th>Prior</th><th>Change</th></tr></thead>
           <tbody>
