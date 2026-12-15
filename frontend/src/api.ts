@@ -1,4 +1,3 @@
-
 import type { Insights } from "./types";
 
 export interface AcceptanceCriterion {
@@ -31,6 +30,21 @@ export const uploadFeedback = (file: File) => {
 };
 
 export const fetchInsights = () => handle(fetch("/api/insights"));
+
+export interface ChatReply { answer: string; sources: { text: string; mentions: number }[] }
+
+export async function askChat(question: string): Promise<ChatReply> {
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
+  return res.json();
+}
 
 export const generateAcceptanceCriteria = async (
   userStory: string

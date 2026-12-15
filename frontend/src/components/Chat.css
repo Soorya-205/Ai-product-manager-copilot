@@ -1,0 +1,29 @@
+.chat { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; height: calc(100vh - 190px); min-height: 460px;
+  background: #fff; border: 1px solid #e4e6ef; border-radius: 16px; overflow: hidden; }
+.chat-head { display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #e4e6ef; }
+.chat-head small { display: block; color: #6b7280; }
+.chat-clear { margin-left: auto; border: 0; background: none; color: #6559d6; cursor: pointer; font: inherit; }
+.chat-avatar { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: #efedfd; color: #6559d6; }
+.chat-avatar.big { width: 52px; height: 52px; font-size: 22px; margin: 0 auto 12px; }
+.chat-thread { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 16px; background: #fafafd; }
+.chat-welcome { margin: auto; text-align: center; max-width: 520px; }
+.chat-suggestions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.chat-suggestions button { padding: 12px; text-align: left; border: 1px solid #e4e6ef; border-radius: 10px; background: #fff; font: inherit; color: inherit; cursor: pointer; }
+.chat-suggestions button:hover { border-color: #6559d6; background: #f7f6fe; }
+.msg { display: flex; gap: 10px; align-items: flex-start; }
+.msg.user { justify-content: flex-end; }
+.bubble { max-width: 75%; padding: 10px 14px; border-radius: 14px; background: #fff; border: 1px solid #e4e6ef; }
+.bubble p { margin: 0; white-space: pre-line; }
+.msg.user .bubble { background: #6559d6; border-color: #6559d6; color: #fff; border-bottom-right-radius: 4px; }
+.msg.assistant .bubble { border-top-left-radius: 4px; }
+.bubble.error { border-color: #e5a3a3; background: #fdf2f2; }
+.sources { margin-top: 10px; padding-top: 8px; border-top: 1px solid #eceef5; display: grid; gap: 6px; font-size: 13px; }
+.sources > span { font-weight: 600; color: #6b7280; }
+.sources q { display: block; quotes: none; padding: 6px 10px; border-radius: 8px; background: #f4f5fa; }
+.sources em { color: #6b7280; font-style: normal; }
+.typing { display: flex; gap: 4px; }
+.typing i { width: 7px; height: 7px; border-radius: 50%; background: #a9a4e8; animation: blink 1s infinite; }
+.typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes blink { 50% { opacity: .25; } }
+.chat-input { display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid #e4e6ef; background: #fff; }
+.chat-input input { flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid #d5d8e3; border-radius: 10px; font: inherit; }

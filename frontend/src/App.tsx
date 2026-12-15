@@ -1,4 +1,3 @@
-
 import { useRef, useState } from "react";
 import { loadDemo, uploadFeedback } from "./api";
 import type { Insights } from "./types";
@@ -8,6 +7,7 @@ import FeatureClusters from "./components/FeatureClusters";
 import Trends from "./components/Trends";
 import ValidationPanel from "./components/ValidationPanel";
 import FeedbackTable from "./components/FeedbackTable";
+import Chat from "./components/Chat";
 import AcceptanceCriteria from "./components/AcceptanceCriteria";
 
 const VIEWS = [
@@ -17,6 +17,7 @@ const VIEWS = [
   ["trends", "Trends", "Which themes are growing and which are fading."],
   ["validation", "Validation", "How closely the detection matches hand-labelled feedback."],
   ["feedback", "All feedback", "Every record with its detected type and theme."],
+  ["chat", "Chat", "Ask questions about your customer feedback."],
   ["acceptance", "Acceptance Criteria", "Generate testable acceptance criteria for user stories."],
 ] as const;
 
@@ -152,6 +153,7 @@ export default function App() {
               {view === "feedback" && (
                 <FeedbackTable rows={data.feedback} />
               )}
+              {view === "chat" && <Chat />}
             </>
           )}
         </div>

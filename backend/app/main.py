@@ -1,4 +1,3 @@
-
 """FastAPI backend - Milestone 2 and Milestone 3 endpoints."""
 
 from __future__ import annotations
@@ -16,11 +15,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .ingestion import IngestionError, ingest
 from .pipeline import analyze
+from pydantic import BaseModel
+from .chat import reply
 from .acceptance_criteria import (
     generate_acceptance_criteria,
     AcceptanceCriteriaError,
 )
-
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
@@ -109,6 +109,15 @@ def validation():
     return v
 
 
+class Question(BaseModel):
+    question: str
+
+
+@app.post("/api/chat")
+def chat(q: Question):
+    return reply(q.question, _need_data())
+
+
 @app.post("/api/acceptance-criteria")
 def create_acceptance_criteria(payload: dict):
     """Generate testable acceptance criteria for a user story."""
@@ -125,4 +134,3 @@ def create_acceptance_criteria(payload: dict):
 
     except AcceptanceCriteriaError as e:
         raise HTTPException(status_code=400, detail=str(e))
-
