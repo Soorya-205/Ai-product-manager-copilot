@@ -25,6 +25,21 @@ export interface PainPoint {
   recent_mentions?: number;
 }
 
+export interface FeaturePolarization {
+  theme: string;
+  positive_count: number;
+  negative_count: number;
+  total_mentions: number;
+  positive_pct: number;
+  negative_pct: number;
+  polarization_score: number;
+  polarization_level: "high" | "medium" | "low";
+  sources: string[];
+  positive_examples: string[];
+  negative_examples: string[];
+  evidence_ids: number[];
+}
+
 export interface FeatureCluster {
   cluster_id: number;
   title: string;
@@ -96,6 +111,7 @@ export interface Insights {
   sentiment: Record<string, number>;
   themes: { theme: string; mentions: number }[];
   pain_points: PainPoint[];
+  feature_polarization?: FeaturePolarization[];
   feature_clusters: FeatureCluster[];
   trends: {
     weekly: {

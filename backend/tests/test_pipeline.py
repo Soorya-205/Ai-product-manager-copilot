@@ -141,3 +141,62 @@ def test_pain_points_handle_missing_dates():
     assert len(results) == 1
     assert results[0]["recent_mentions"] == 0
     assert results[0]["priority_score"] >= 0
+
+
+def test_feature_polarization_scoring():
+    from app.nlp.polarization import summarize_polarization
+
+    df = pd.DataFrame([
+        # UI/UX: 2 positive, 2 negative -> 100.0 polarization
+        {"id": 1, "type": "praise", "sentiment": "positive", "theme": "UI/UX", "text": "Clean design", "source": "app_store"},
+        {"id": 2, "type": "praise", "sentiment": "positive", "theme": "UI/UX", "text": "Intuitive layout", "source": "google_play"},
+        {"id": 3, "type": "pain_point", "sentiment": "negative", "theme": "UI/UX", "text": "Confusing navigation", "source": "notion"},
+        {"id": 4, "type": "pain_point", "sentiment": "negative", "theme": "UI/UX", "text": "Cluttered layout", "source": "app_store"},
+        # Pricing: 0 positive, 4 negative -> 0.0 polarization
+        {"id": 5, "type": "pain_point", "sentiment": "negative", "theme": "Pricing", "text": "Too expensive", "source": "notion"},
+        {"id": 6, "type": "pain_point", "sentiment": "negative", "theme": "Pricing", "text": "Cost is high", "source": "notion"},
+        {"id": 7, "type": "pain_point", "sentiment": "negative", "theme": "Pricing", "text": "Billing is unfair", "source": "app_store"},
+        {"id": 8, "type": "pain_point", "sentiment": "negative", "theme": "Pricing", "text": "Price jumped", "source": "app_store"},
+        # General praise / Other should be ignored; < min_mentions should be ignored
+        {"id": 9, "type": "praise", "sentiment": "positive", "theme": "General praise", "text": "Great app", "source": "app_store"},
+        {"id": 10, "type": "praise", "sentiment": "positive", "theme": "Support", "text": "Fast reply", "source": "app_store"},
+        {"id": 11, "type": "pain_point", "sentiment": "negative", "theme": "Support", "text": "No reply", "source": "app_store"},
+    ])
+
+    results = summarize_polarization(df, min_mentions=4)
+    assert [r["theme"] for r in results] == ["UI/UX", "Pricing"]
+
+    ui = results[0]
+    assert ui["polarization_score"] == 100.0
+    assert ui["polarization_level"] == "high"
+    assert ui["positive_count"] == 2
+    assert ui["negative_count"] == 2
+    assert ui["positive_pct"] == 50.0
+    assert ui["negative_pct"] == 50.0
+    assert len(ui["positive_examples"]) == 2
+    assert len(ui["negative_examples"]) == 2
+
+    pricing = results[1]
+    assert pricing["polarization_score"] == 0.0
+    assert pricing["polarization_level"] == "low"
+
+
+def test_pipeline_includes_feature_polarization(result):
+    assert "feature_polarization" in result
+    assert isinstance(result["feature_polarization"], list)
+
+
+def test_ingest_pipe_delimited_txt_with_string_ids():
+    raw = (
+        "feedback_export_raw.txt\n"
+        "id | date | channel | plan | feedback\n"
+        "--------------------------------------\n"
+        "FB-001 | 2026-12-15 | web | free | The dashboard takes 8-10 seconds to load.\n"
+        "FB-002 | 2026-12-15 | android | pro | Please add passkeys or passwordless login.\n"
+    ).encode("utf-8")
+    df = ingest("feedback_export_raw.txt", raw)
+    assert len(df) == 2
+    assert list(df["id"]) == [1, 2]
+    assert list(df["source"]) == ["web", "android"]
+    res = analyze(df)
+    assert res["summary"]["total"] == 2

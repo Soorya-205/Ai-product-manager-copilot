@@ -12,6 +12,29 @@ MAX_BYTES = 10 * 1024 * 1024
 ALLOWED = {".csv", ".txt", ".xlsx", ".pdf"}
 TEXT_COLS = ["text", "content", "feedback", "review", "review_text", "comment", "message", "description", "body"]
 DATE_COLS = ["date", "at", "review_date", "created_at", "created", "time", "timestamp", "posted"]
+SOURCE_COLS = ["source", "channel", "platform"]
+
+
+def _parse_txt_lines(lines: list[str]) -> pd.DataFrame:
+    """Parse plain-line .txt or pipe-delimited exports (e.g. id | date | channel | feedback)."""
+    for idx, line in enumerate(lines[:10]):
+        if "|" not in line:
+            continue
+        cols = [c.strip().lower() for c in line.split("|")]
+        if len(cols) >= 2 and any(c in TEXT_COLS for c in cols):
+            rows = []
+            for raw in lines[idx + 1:]:
+                s = raw.strip()
+                if not s or set(s) <= {"-", "|", " "}:
+                    continue
+                parts = [p.strip() for p in s.split("|", maxsplit=len(cols) - 1)]
+                if len(parts) == len(cols):
+                    rows.append(parts)
+                elif rows and "|" not in s:
+                    rows[-1][-1] = f"{rows[-1][-1]} {s}".strip()
+            if rows:
+                return pd.DataFrame(rows, columns=cols)
+    return pd.DataFrame({"text": lines})
 
 
 class IngestionError(ValueError):
@@ -30,12 +53,15 @@ def parse_file(filename: str, content: bytes) -> pd.DataFrame:
         df = pd.read_excel(io.BytesIO(content))
     elif ext == ".txt":
         lines = [l for l in content.decode("utf-8", "ignore").splitlines() if l.strip()]
-        df = pd.DataFrame({"text": lines})
+        df = _parse_txt_lines(lines)
     else:  # pdf
         from pypdf import PdfReader
         reader = PdfReader(io.BytesIO(content))
         raw = "\n".join(p.extract_text() or "" for p in reader.pages)
-        df = pd.DataFrame({"text": [s for s in re.split(r"(?<=[.!?])\s+|\n+", raw) if len(s.strip()) > 15]})
+        lines = [l for l in raw.splitlines() if l.strip()]
+        df = _parse_txt_lines(lines)
+        if list(df.columns) == ["text"]:
+            df = pd.DataFrame({"text": [s for s in re.split(r"(?<=[.!?])\s+|\n+", raw) if len(s.strip()) > 15]})
     df.columns = [str(c).strip().lower() for c in df.columns]
     if "text" not in df.columns:  # find a likely text column
         for c in TEXT_COLS:
@@ -46,6 +72,11 @@ def parse_file(filename: str, content: bytes) -> pd.DataFrame:
         for c in DATE_COLS:
             if c in df.columns:
                 df = df.rename(columns={c: "date"})
+                break
+    if "source" not in df.columns:
+        for c in SOURCE_COLS:
+            if c in df.columns:
+                df = df.rename(columns={c: "source"})
                 break
     return df
 
@@ -73,6 +104,12 @@ def enrich(df: pd.DataFrame, default_source: str) -> pd.DataFrame:
     df = df.copy()
     if "id" not in df.columns:
         df["id"] = range(1, len(df) + 1)
+    else:
+        num_ids = pd.to_numeric(df["id"], errors="coerce")
+        if num_ids.isna().any():
+            df["id"] = range(1, len(df) + 1)
+        else:
+            df["id"] = num_ids.astype(int)
     if "source" not in df.columns:
         df["source"] = default_source
     if "date" in df.columns:

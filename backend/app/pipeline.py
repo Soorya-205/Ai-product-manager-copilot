@@ -6,6 +6,7 @@ from .nlp.classifier import classify_all
 from .nlp import embeddings
 from .nlp.themes import extract_themes, taxonomy_theme
 from .nlp.pain_points import summarize_pain_points
+from .nlp.polarization import summarize_polarization
 from .nlp.features import cluster_requests
 from .nlp.trends import weekly_counts, classify_trends, default_window
 from .validation import validate_against_labels
@@ -48,6 +49,7 @@ def analyze(df: pd.DataFrame) -> dict:
         "sentiment": {k: int(v) for k, v in df["sentiment"].value_counts().items()},
         "themes": [{"theme": t, "mentions": int(n)} for t, n in theme_counts.items()],
         "pain_points": summarize_pain_points(df),
+        "feature_polarization": summarize_polarization(df),
         "feature_clusters": feature_clusters,
         "trends": {"weekly": weekly, "movers": classify_trends(weekly) if weekly["weeks"] else [],
                    "window": default_window(weekly)},

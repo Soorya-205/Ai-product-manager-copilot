@@ -3,6 +3,7 @@ import { loadDemo, uploadFeedback } from "./api";
 import type { Insights } from "./types";
 import { SentimentDonut, StatCards, ThemeBars } from "./components/Overview";
 import PainPoints from "./components/PainPoints";
+import FeaturePolarization from "./components/FeaturePolarization";
 import FeatureClusters from "./components/FeatureClusters";
 import Trends from "./components/Trends";
 import ValidationPanel from "./components/ValidationPanel";
@@ -13,6 +14,7 @@ import AcceptanceCriteria from "./components/AcceptanceCriteria";
 const VIEWS = [
   ["overview", "Overview", "Turn customer feedback into clear product decisions."],
   ["pain", "Pain points", "The problems customers mention most, with their own words as evidence."],
+  ["polarization", "Polarization", "Features that divide users between praise and complaints."],
   ["features", "Feature requests", "Similar requests grouped together and ranked by demand."],
   ["trends", "Trends", "Which themes are growing and which are fading."],
   ["validation", "Validation", "How closely the detection matches hand-labelled feedback."],
@@ -143,6 +145,9 @@ export default function App() {
               )}
 
               {view === "pain" && <PainPoints items={data.pain_points} />}
+              {view === "polarization" && (
+                <FeaturePolarization items={data.feature_polarization} />
+              )}
               {view === "features" && (
                 <FeatureClusters items={data.feature_clusters} />
               )}

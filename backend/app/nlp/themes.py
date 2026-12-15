@@ -14,9 +14,9 @@ from . import embeddings
 
 TAXONOMY: dict[str, list[str]] = {
     "Onboarding": ["onboarding", "setup", "set up", "getting started", "first workspace", "tutorial", "sign up", "signing up", "new users"],
-    "Performance": ["slow", "slowly", "lag", "lags", "freez", "load time", "loads", "unresponsive", "performance", "forever"],
+    "Performance": ["slow", "slowly", "lag", "lags", "freez", "load time", "loads", "unresponsive", "performance", "forever", "fast", "snappy", "responsive"],
     "Notifications": ["notification", "alert", "push", "reminder", "digest"],
-    "Reliability": ["crash", "bug", "error", "fails", "failed", "broke", "broken", "sync", "went missing", "reset"],
+    "Reliability": ["crash", "bug", "error", "fails", "failed", "broke", "broken", "sync", "went missing", "reset", "reliable", "stable"],
     "Login/Account": ["login", "log in", "sign in", "password", "account", "verification", "locked out"],
     "Pricing": ["price", "pricing", "expensive", "cost", "billing", "invoice", "plan", "seats"],
     "Support": ["support", "ticket", "help center", "replied", "reply", "customer service"],

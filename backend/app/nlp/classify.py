@@ -3,7 +3,10 @@
 Rule-based on purpose: transparent, fast, no model download. The validation
 module measures how well it does against hand labels.
 """
+from __future__ import annotations
+
 import re
+
 from .text import sentiment, tokens, NEG, has_issue_stem
 
 FEATURE_PATTERNS = [
