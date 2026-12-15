@@ -1,20 +1,43 @@
-"""FastAPI backend (architecture block 2) - Milestone 2 endpoints."""
+
+"""FastAPI backend - Milestone 2 and Milestone 3 endpoints."""
+
 from __future__ import annotations
-import json
+
 from pathlib import Path
+
+from dotenv import load_dotenv
+
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=ENV_FILE, override=True)
+
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+
 from .ingestion import IngestionError, ingest
 from .pipeline import analyze
+from .acceptance_criteria import (
+    generate_acceptance_criteria,
+    AcceptanceCriteriaError,
+)
+
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
 
-app = FastAPI(title="AI Product Manager Copilot", version="0.2.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173"], allow_methods=["*"], allow_headers=["*"])
+app = FastAPI(
+    title="AI Product Manager Copilot",
+    version="0.2.0",
+)
 
-STATE: dict = {"insights": None, "source": None}  # in-memory for M2; PostgreSQL arrives in M3
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+STATE: dict = {"insights": None, "source": None}
 
 
 def _run(filename: str, content: bytes) -> dict:
@@ -22,18 +45,30 @@ def _run(filename: str, content: bytes) -> dict:
         df = ingest(filename, content)
     except IngestionError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    except Exception as e:  # unreadable / corrupt file
-        raise HTTPException(status_code=400, detail=f"Could not read file: {e}")
+    except Exception as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Could not read file: {e}",
+        )
+
     try:
         STATE["insights"], STATE["source"] = analyze(df), filename
-    except Exception as e:  # show the real reason in the dashboard instead of "Request failed (500)"
-        raise HTTPException(status_code=500, detail=f"Analysis failed: {type(e).__name__}: {e}")
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Analysis failed: {type(e).__name__}: {e}",
+        )
+
     return STATE["insights"]
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "has_data": STATE["insights"] is not None, "source": STATE["source"]}
+    return {
+        "status": "ok",
+        "has_data": STATE["insights"] is not None,
+        "source": STATE["source"],
+    }
 
 
 @app.post("/api/demo")
@@ -49,7 +84,10 @@ async def upload(file: UploadFile = File(...)):
 
 def _need_data() -> dict:
     if STATE["insights"] is None:
-        raise HTTPException(status_code=404, detail="No feedback analysed yet. Upload a file or load demo data.")
+        raise HTTPException(
+            status_code=404,
+            detail="No feedback analysed yet. Upload a file or load demo data.",
+        )
     return STATE["insights"]
 
 
@@ -61,6 +99,30 @@ def insights():
 @app.get("/api/validation")
 def validation():
     v = _need_data()["validation"]
+
     if v is None:
-        raise HTTPException(status_code=404, detail="Uploaded data has no label_type column, so accuracy cannot be measured.")
+        raise HTTPException(
+            status_code=404,
+            detail="Uploaded data has no label_type column, so accuracy cannot be measured.",
+        )
+
     return v
+
+
+@app.post("/api/acceptance-criteria")
+def create_acceptance_criteria(payload: dict):
+    """Generate testable acceptance criteria for a user story."""
+
+    user_story = payload.get("user_story", "")
+
+    try:
+        criteria = generate_acceptance_criteria(user_story)
+
+        return {
+            "user_story": user_story,
+            "acceptance_criteria": criteria,
+        }
+
+    except AcceptanceCriteriaError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
