@@ -7,6 +7,7 @@ import FeatureClusters from "./components/FeatureClusters";
 import Trends from "./components/Trends";
 import ValidationPanel from "./components/ValidationPanel";
 import FeedbackTable from "./components/FeedbackTable";
+import Chat from "./components/Chat";
 
 const VIEWS = [
   ["overview", "Overview", "Turn customer feedback into clear product decisions."],
@@ -15,6 +16,7 @@ const VIEWS = [
   ["trends", "Trends", "Which themes are growing and which are fading."],
   ["validation", "Validation", "How closely the detection matches hand-labelled feedback."],
   ["feedback", "All feedback", "Every record with its detected type and theme."],
+  ["chat", "Chat", "Ask questions about your customer feedback."],
 ] as const;
 type ViewId = (typeof VIEWS)[number][0];
 
@@ -71,6 +73,7 @@ export default function App() {
               {view === "trends" && <Trends trends={data.trends} />}
               {view === "validation" && <ValidationPanel v={data.validation} />}
               {view === "feedback" && <FeedbackTable rows={data.feedback} />}
+              {view === "chat" && <Chat />}
             </>
           )}
         </div>

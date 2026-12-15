@@ -9,7 +9,10 @@ from .ingestion import IngestionError, ingest
 from .pipeline import analyze
 from pydantic import BaseModel
 from .chat import reply
+from pathlib import Path
+from dotenv import load_dotenv
 
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
 

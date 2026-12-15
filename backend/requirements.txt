@@ -7,3 +7,4 @@ openpyxl
 pypdf
 pytest
 httpx
+python-dotenv
