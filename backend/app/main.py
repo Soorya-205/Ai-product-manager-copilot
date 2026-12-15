@@ -7,6 +7,8 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from .ingestion import IngestionError, ingest
 from .pipeline import analyze
+from pydantic import BaseModel
+from .chat import reply
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
@@ -64,3 +66,11 @@ def validation():
     if v is None:
         raise HTTPException(status_code=404, detail="Uploaded data has no label_type column, so accuracy cannot be measured.")
     return v
+
+class Question(BaseModel):
+    question: str
+
+
+@app.post("/api/chat")
+def chat(q: Question):
+    return reply(q.question, _need_data())

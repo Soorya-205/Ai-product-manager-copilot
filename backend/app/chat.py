@@ -44,6 +44,16 @@ def answer_top(question: str, insights: dict) -> list[str] | None:
         return lines
     return None
 
+def reply(question: str, insights: dict) -> dict:
+    """What the website receives: a short answer plus the comments behind it."""
+    top = answer_top(question, insights)
+    if top is not None:
+        return {"answer": "\n".join(top) or "Nothing found in the analysis.", "sources": []}
+    matches = search(question, pd.DataFrame(insights["feedback"]))
+    if not matches:
+        return {"answer": "I don't have enough information to answer that.", "sources": []}
+    return {"answer": "These comments match your question:", "sources": matches}
+
 if __name__ == "__main__":
     question = " ".join(sys.argv[1:]) or "Why is the app slow?"
     df = ingest(SAMPLE.name, SAMPLE.read_bytes())
