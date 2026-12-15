@@ -5,6 +5,8 @@ from pathlib import Path
 import pandas as pd
 from .ingestion import ingest
 from .nlp import embeddings
+import re
+from .pipeline import analyze
 
 SAMPLE = Path(__file__).resolve().parent.parent / "data" / "sample_feedback.csv"
 MIN_SCORE = {"tfidf": 0.1, "st": 0.35}   # below this, a comment is not a real match
@@ -26,13 +28,32 @@ def search(question: str, df: pd.DataFrame, top_k: int = 5) -> list[dict]:
             results.append({"text": texts[i], "mentions": int(counts.iloc[i]),
                             "score": round(float(scores[i]), 2)})
     return results
-
+def answer_top(question: str, insights: dict) -> list[str] | None:
+    """Answer 'most / top' questions from the existing analysis. None means: not that kind of question."""
+    q = question.lower()
+    if not re.search(r"\b(most|top|biggest|main|common)\b", q):
+        return None
+    if re.search(r"\b(feature|features|request|requests|requested)\b", q):
+        return [f"{c['requests']} requests: {c['title']}" for c in insights["feature_clusters"][:3]]
+    if re.search(r"\b(complain\w*|problems?|issues?|pain|bugs?|frustrat\w*)\b", q):
+        lines = []
+        for t in insights["themes"][:3]:            # already sorted, biggest first
+            example = next(f["text"] for f in insights["feedback"]
+                           if f["type"] == "pain_point" and f["theme"] == t["theme"])
+            lines.append(f"{t['theme']}: {t['mentions']} mentions, e.g. \"{example}\"")
+        return lines
+    return None
 
 if __name__ == "__main__":
     question = " ".join(sys.argv[1:]) or "Why is the app slow?"
-    matches = search(question, ingest(SAMPLE.name, SAMPLE.read_bytes()))
+    df = ingest(SAMPLE.name, SAMPLE.read_bytes())
     print(f"Question: {question}\n")
-    if not matches:
-        print("No matching feedback found.")
-    for m in matches:
-        print(f"{m['score']:.2f}  (x{m['mentions']})  {m['text']}")
+    top = answer_top(question, analyze(df))
+    if top is not None:
+        print("\n".join(top) or "Nothing found in the analysis.")
+    else:
+        matches = search(question, df)
+        if not matches:
+            print("No matching feedback found.")
+        for m in matches:
+            print(f"{m['score']:.2f}  (x{m['mentions']})  {m['text']}")
