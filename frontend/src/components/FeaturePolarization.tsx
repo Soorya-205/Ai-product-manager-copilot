@@ -1,3 +1,4 @@
+
 import type { FeaturePolarization as FeaturePolarizationItem } from "../types";
 
 interface Props {
@@ -7,175 +8,261 @@ interface Props {
 export default function FeaturePolarization({ items }: Props) {
   if (items === undefined) {
     return (
-      <div className="panel empty">
-        <h3>Backend update required</h3>
+      <section className="pp-polar empty">
+        <div className="pp-polar-empty-icon">!</div>
+        <span className="pp-polar-eyebrow">DATA CONNECTION</span>
+        <h2>Feature polarization unavailable</h2>
         <p>
-          The running backend did not return <code>feature_polarization</code>.
-          Restart <code>uvicorn</code> on port <code>8000</code> and reload your
-          data.
+          The backend did not return <code>feature_polarization</code>.
+          Restart <code>uvicorn</code> on port <code>8000</code> and reload
+          your feedback data.
         </p>
-      </div>
+      </section>
     );
   }
 
   if (!items.length) {
     return (
-      <div className="panel empty">
-        <h3>No polarized features detected</h3>
+      <section className="pp-polar empty">
+        <div className="pp-polar-empty-icon">↗</div>
+        <span className="pp-polar-eyebrow">CUSTOMER SENTIMENT</span>
+        <h2>No polarized features detected</h2>
         <p>
-          Import more feedback with both positive and negative mentions per
-          theme to see where user opinions split.
+          Import more feedback containing both positive and negative mentions
+          of the same themes to identify divided customer opinions.
         </p>
-      </div>
+      </section>
     );
   }
 
   const highCount = items.filter(
     (item) => item.polarization_level === "high"
   ).length;
+
   const topTheme = items[0];
+  const totalMentions = items.reduce(
+    (sum, item) => sum + item.total_mentions,
+    0
+  );
 
   return (
-    <div className="pain-intelligence">
-      <div className="pain-intro">
+    <section className="pp-polar">
+      <header className="pp-polar-header">
         <div>
-          <span className="eyebrow">SENTIMENT SPLIT</span>
+          <span className="pp-polar-eyebrow">CUSTOMER SENTIMENT INTELLIGENCE</span>
           <h2>Feature polarization</h2>
           <p>
-            Themes that divide users between praise and complaints—so you know
-            which features to improve carefully without breaking what users love.
+            Discover which product features customers love and which ones
+            create frustration. Make improvements without losing what works.
           </p>
         </div>
+        <div className="pp-polar-header-icon">◉</div>
+      </header>
+
+      <div className="pp-polar-summary">
+        <article className="pp-polar-stat">
+          <span className="pp-polar-stat-icon purple">◉</span>
+          <div>
+            <small>Themes analyzed</small>
+            <strong>{items.length}</strong>
+            <span className="pp-polar-stat-note">Polarized themes</span>
+          </div>
+        </article>
+
+        <article className="pp-polar-stat">
+          <span className="pp-polar-stat-icon rose">↔</span>
+          <div>
+            <small>Highly polarized</small>
+            <strong>{highCount}</strong>
+            <span className="pp-polar-stat-note">Needs closer attention</span>
+          </div>
+        </article>
+
+        <article className="pp-polar-stat">
+          <span className="pp-polar-stat-icon blue">▤</span>
+          <div>
+            <small>Total mentions</small>
+            <strong>{totalMentions.toLocaleString()}</strong>
+            <span className="pp-polar-stat-note">Across all themes</span>
+          </div>
+        </article>
+
+        <article className="pp-polar-stat pp-polar-top-stat">
+          <span className="pp-polar-stat-icon green">✦</span>
+          <div>
+            <small>Most divisive theme</small>
+            <strong className="pp-polar-theme-name">{topTheme.theme}</strong>
+            <span className="pp-polar-stat-note">
+              Score: {topTheme.polarization_score.toFixed(1)}/100
+            </span>
+          </div>
+        </article>
       </div>
 
-      <div className="pain-summary">
-        <div className="pain-summary-card">
-          <small>Themes analyzed</small>
-          <strong>{items.length}</strong>
-        </div>
-
-        <div className="pain-summary-card">
-          <small>Highly polarized themes</small>
-          <strong>{highCount}</strong>
-        </div>
-
-        <div className="pain-summary-card">
-          <small>Most divisive theme</small>
-          <strong>{topTheme.theme}</strong>
-        </div>
-      </div>
-
-      <div className="pain-section-heading">
+      <div className="pp-polar-section-heading">
         <div>
-          <h3>Love vs. Hate breakdown</h3>
+          <span className="pp-polar-eyebrow">DETAILED ANALYSIS</span>
+          <h3>Love vs. dislike breakdown</h3>
           <p>
-            100% means an exact 50/50 split between positive and negative
-            feedback.
+            Compare positive and negative feedback for each product theme.
+            A score of 100 indicates an exact 50/50 split.
           </p>
         </div>
-        <span className="pill">{items.length} themes</span>
+        <span className="pp-polar-count">{items.length} themes</span>
       </div>
 
-      <div className="stack">
+      <div className="pp-polar-list">
         {items.map((item, index) => (
-          <article className="panel pain-card" key={item.theme}>
-            <div className="pain-card-header">
-              <div className="pain-title">
-                <span className="pain-rank">#{index + 1}</span>
-                <h3>{item.theme}</h3>
+          <article className="pp-polar-card" key={item.theme}>
+            <div className="pp-polar-card-header">
+              <div className="pp-polar-card-title">
+                <span className="pp-polar-rank">
+                  {String(index + 1).padStart(2, "0")}
+                </span>
+                <div>
+                  <h3>{item.theme}</h3>
+                  <span className="pp-polar-card-subtitle">
+                    Customer opinion analysis
+                  </span>
+                </div>
               </div>
 
-              <span className={`tag priority-${item.polarization_level}`}>
+              <span
+                className={`pp-polar-badge ${item.polarization_level}`}
+              >
                 {item.polarization_level} polarization
               </span>
             </div>
 
-            <div className="priority-score-section">
-              <div>
-                <small>Polarization score</small>
-                <strong>
-                  {item.polarization_score.toFixed(1)}
-                  <span>/100</span>
-                </strong>
+            <div className="pp-polar-score-area">
+              <div className="pp-polar-score-label">
+                <div>
+                  <small>Polarization score</small>
+                  <strong>
+                    {item.polarization_score.toFixed(1)}
+                    <span>/100</span>
+                  </strong>
+                </div>
+                <span className="pp-polar-score-caption">
+                  Opinion split
+                </span>
               </div>
 
               <div
-                className="polarization-split-track"
+                className="pp-polar-track"
                 role="img"
                 aria-label={`${item.theme}: ${item.positive_pct}% positive, ${item.negative_pct}% negative`}
               >
                 <div
-                  className="polarization-split-pos"
+                  className="pp-polar-positive-bar"
                   style={{ width: `${item.positive_pct}%` }}
                 />
                 <div
-                  className="polarization-split-neg"
+                  className="pp-polar-negative-bar"
                   style={{ width: `${item.negative_pct}%` }}
                 />
               </div>
+
+              <div className="pp-polar-legend">
+                <span>
+                  <i className="pp-polar-dot positive" />
+                  Positive {item.positive_pct}%
+                </span>
+                <span>
+                  <i className="pp-polar-dot negative" />
+                  Negative {item.negative_pct}%
+                </span>
+              </div>
             </div>
 
-            <div className="pain-metrics">
+            <div className="pp-polar-metrics">
               <div>
-                <small>Positive</small>
-                <strong>
-                  {item.positive_count} ({item.positive_pct}%)
+                <small>Positive mentions</small>
+                <strong className="pp-polar-positive-text">
+                  {item.positive_count}
                 </strong>
+                <span>{item.positive_pct}% of feedback</span>
               </div>
               <div>
-                <small>Negative</small>
-                <strong>
-                  {item.negative_count} ({item.negative_pct}%)
+                <small>Negative mentions</small>
+                <strong className="pp-polar-negative-text">
+                  {item.negative_count}
                 </strong>
+                <span>{item.negative_pct}% of feedback</span>
               </div>
               <div>
                 <small>Total mentions</small>
                 <strong>{item.total_mentions}</strong>
+                <span>Customer mentions</span>
               </div>
               <div>
-                <small>Sources</small>
+                <small>Feedback sources</small>
                 <strong>{item.sources.length}</strong>
+                <span>Distinct sources</span>
               </div>
             </div>
 
             {(item.positive_examples.length > 0 ||
               item.negative_examples.length > 0) && (
-              <div className="polarization-quotes">
-                <div className="pain-evidence">
-                  <h4>What users love</h4>
+              <div className="pp-polar-quotes">
+                <div className="pp-polar-quote-group">
+                  <h4>
+                    <span className="pp-polar-quote-icon positive">+</span>
+                    What users love
+                  </h4>
                   {item.positive_examples.length ? (
-                    item.positive_examples.map((q) => (
-                      <blockquote className="quote-pos" key={q}>
-                        “{q}”
+                    item.positive_examples.map((quote, quoteIndex) => (
+                      <blockquote
+                        className="pp-polar-quote positive"
+                        key={`${quote}-${quoteIndex}`}
+                      >
+                        “{quote}”
                       </blockquote>
                     ))
                   ) : (
-                    <p className="muted-note">No positive quotes captured.</p>
+                    <p className="pp-polar-muted">
+                      No positive quotes captured.
+                    </p>
                   )}
                 </div>
 
-                <div className="pain-evidence">
-                  <h4>What users dislike</h4>
+                <div className="pp-polar-quote-group">
+                  <h4>
+                    <span className="pp-polar-quote-icon negative">−</span>
+                    What users dislike
+                  </h4>
                   {item.negative_examples.length ? (
-                    item.negative_examples.map((q) => (
-                      <blockquote className="quote-neg" key={q}>
-                        “{q}”
+                    item.negative_examples.map((quote, quoteIndex) => (
+                      <blockquote
+                        className="pp-polar-quote negative"
+                        key={`${quote}-${quoteIndex}`}
+                      >
+                        “{quote}”
                       </blockquote>
                     ))
                   ) : (
-                    <p className="muted-note">No negative quotes captured.</p>
+                    <p className="pp-polar-muted">
+                      No negative quotes captured.
+                    </p>
                   )}
                 </div>
               </div>
             )}
 
-            <div className="pain-card-footer">
-              <span>Sources: {item.sources.join(", ")}</span>
-              <span>Evidence IDs: {item.evidence_ids.join(", ")}</span>
-            </div>
+            <footer className="pp-polar-footer">
+              <div>
+                <span>Sources</span>
+                <p>{item.sources.join(", ") || "Not available"}</p>
+              </div>
+              <div>
+                <span>Evidence IDs</span>
+                <p>{item.evidence_ids.join(", ") || "Not available"}</p>
+              </div>
+            </footer>
           </article>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
+  
