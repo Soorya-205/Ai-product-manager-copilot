@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+<<<<<<< HEAD
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -11,19 +12,36 @@ from dotenv import load_dotenv
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=ENV_FILE, override=True)
 
+=======
+import os
+from pathlib import Path
+
+>>>>>>> origin/feature/prd-generation
 import pandas as pd
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+<<<<<<< HEAD
 from pydantic import BaseModel
 
 from .ingestion import IngestionError, ingest
 from .pipeline import analyze
 from .chat import reply
 
+=======
+
+# Load environment variables from backend/.env
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+load_dotenv(dotenv_path=ENV_FILE, override=True)
+
+from .ingestion import IngestionError, ingest
+from .pipeline import analyze
+>>>>>>> origin/feature/prd-generation
 from .acceptance_criteria import (
     generate_acceptance_criteria,
     AcceptanceCriteriaError,
 )
+<<<<<<< HEAD
 
 from .prd_generator import (
     generate_prd,
@@ -189,3 +207,5 @@ def create_prd(payload: PRDRequest):
             status_code=400,
             detail=str(e),
         )
+=======
+>>>>>>> origin/feature/prd-generation
