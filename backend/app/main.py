@@ -1,3 +1,4 @@
+
 """FastAPI backend - Milestone 2 and Milestone 3 endpoints."""
 
 from __future__ import annotations
@@ -6,29 +7,39 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+# Load environment variables from backend/.env
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=ENV_FILE, override=True)
 
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
 from .ingestion import IngestionError, ingest
 from .pipeline import analyze
-from pydantic import BaseModel
 from .chat import reply
+
 from .acceptance_criteria import (
     generate_acceptance_criteria,
     AcceptanceCriteriaError,
 )
 
+from .prd_generator import (
+    generate_prd,
+    PRDGenerationError,
+)
+
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
+
 
 app = FastAPI(
     title="AI Product Manager Copilot",
     version="0.2.0",
 )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -37,14 +48,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 STATE: dict = {"insights": None, "source": None}
 
 
 def _run(filename: str, content: bytes) -> dict:
     try:
         df = ingest(filename, content)
+
     except IngestionError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
     except Exception as e:
         raise HTTPException(
             status_code=400,
@@ -53,6 +67,7 @@ def _run(filename: str, content: bytes) -> dict:
 
     try:
         STATE["insights"], STATE["source"] = analyze(df), filename
+
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -88,6 +103,7 @@ def _need_data() -> dict:
             status_code=404,
             detail="No feedback analysed yet. Upload a file or load demo data.",
         )
+
     return STATE["insights"]
 
 
@@ -134,3 +150,42 @@ def create_acceptance_criteria(payload: dict):
 
     except AcceptanceCriteriaError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+# --------------------------------------------------
+# PRD GENERATION - MILESTONE 3
+# --------------------------------------------------
+
+class PRDRequest(BaseModel):
+    product_name: str
+    problem_statement: str
+    target_users: str
+    goals: str
+    key_features: str
+    constraints: str = ""
+
+
+@app.post("/api/generate-prd")
+def create_prd(payload: PRDRequest):
+    """Generate a Product Requirements Document using Groq."""
+
+    try:
+        prd = generate_prd(
+            product_name=payload.product_name,
+            problem_statement=payload.problem_statement,
+            target_users=payload.target_users,
+            goals=payload.goals,
+            key_features=payload.key_features,
+            constraints=payload.constraints,
+        )
+
+        return {
+            "message": "PRD generated successfully.",
+            "prd": prd,
+        }
+
+    except PRDGenerationError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e),
+        )
