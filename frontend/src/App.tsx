@@ -10,6 +10,7 @@ import ValidationPanel from "./components/ValidationPanel";
 import FeedbackTable from "./components/FeedbackTable";
 import Chat from "./components/Chat";
 import AcceptanceCriteria from "./components/AcceptanceCriteria";
+import PRDGenerator from "./components/PRDGenerator";
 
 const VIEWS = [
   ["overview", "Overview", "Turn customer feedback into clear product decisions."],
@@ -21,6 +22,7 @@ const VIEWS = [
   ["feedback", "All feedback", "Every record with its detected type and theme."],
   ["chat", "Chat", "Ask questions about your customer feedback."],
   ["acceptance", "Acceptance Criteria", "Generate testable acceptance criteria for user stories."],
+  ["prd", "PRD Generator", "Generate a structured Product Requirements Document from an idea and feedback."],
 ] as const;
 
 type ViewId = (typeof VIEWS)[number][0];
@@ -79,7 +81,7 @@ export default function App() {
               <p>{current[2]}</p>
             </div>
 
-            {view !== "acceptance" && (
+            {view !== "acceptance" && view !== "prd" && (
               <div className="actions">
                 <button
                   className="btn secondary"
@@ -121,8 +123,9 @@ export default function App() {
           )}
 
           {view === "acceptance" && <AcceptanceCriteria />}
+          {view === "prd" && <PRDGenerator />}
 
-          {view !== "acceptance" && !data && !busy && (
+          {view !== "acceptance" && view !== "prd" && !data && !busy && (
             <div className="panel empty">
               <h3>No feedback yet</h3>
               <p>
@@ -132,7 +135,7 @@ export default function App() {
             </div>
           )}
 
-          {data && view !== "acceptance" && (
+          {data && view !== "acceptance" && view !== "prd" && (
             <>
               {view === "overview" && (
                 <>

@@ -21,6 +21,7 @@ from .acceptance_criteria import (
     generate_acceptance_criteria,
     AcceptanceCriteriaError,
 )
+from .prd import generate_prd, PRDGenerationError
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
@@ -133,4 +134,26 @@ def create_acceptance_criteria(payload: dict):
         }
 
     except AcceptanceCriteriaError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+class PRDRequest(BaseModel):
+    feature_idea: str
+    target_users: str = ""
+    context: str = ""
+    use_insights: bool = True
+
+
+@app.post("/api/prd")
+def create_prd(payload: PRDRequest):
+    """Generate a structured Product Requirements Document (PRD)."""
+    insights_data = STATE["insights"] if payload.use_insights else None
+    try:
+        return generate_prd(
+            feature_idea=payload.feature_idea,
+            target_users=payload.target_users,
+            context=payload.context,
+            insights=insights_data,
+        )
+    except PRDGenerationError as e:
         raise HTTPException(status_code=400, detail=str(e))

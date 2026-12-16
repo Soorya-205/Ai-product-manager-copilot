@@ -12,6 +12,36 @@ export interface AcceptanceCriteriaResponse {
   acceptance_criteria: AcceptanceCriterion[];
 }
 
+export interface PRDRisk {
+  risk: string;
+  mitigation: string;
+}
+
+export interface PRDDocument {
+  title: string;
+  overview: string;
+  problem_statement: string;
+  target_users: string[];
+  goals: string[];
+  non_goals: string[];
+  user_stories: string[];
+  functional_requirements: string[];
+  non_functional_requirements: string[];
+  success_metrics: string[];
+  acceptance_criteria: string[];
+  risks_and_mitigations: PRDRisk[];
+  evidence_used: string[];
+  source: "groq" | "template";
+  markdown: string;
+}
+
+export interface PRDRequest {
+  feature_idea: string;
+  target_users?: string;
+  context?: string;
+  use_insights?: boolean;
+}
+
 async function handle(pending: Promise<Response>): Promise<Insights> {
   const res = await pending;
   if (!res.ok) {
@@ -57,6 +87,23 @@ export const generateAcceptanceCriteria = async (
     body: JSON.stringify({
       user_story: userStory,
     }),
+  });
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
+
+  return res.json();
+};
+
+export const generatePRD = async (payload: PRDRequest): Promise<PRDDocument> => {
+  const res = await fetch("/api/prd", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
