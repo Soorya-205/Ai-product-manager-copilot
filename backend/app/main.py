@@ -124,9 +124,16 @@ def create_acceptance_criteria(payload: dict):
     """Generate testable acceptance criteria for a user story."""
 
     user_story = payload.get("user_story", "")
+    context = payload.get("context", "")
+    use_insights = bool(payload.get("use_insights", True))
+    insights_data = STATE["insights"] if use_insights else None
 
     try:
-        criteria = generate_acceptance_criteria(user_story)
+        criteria = generate_acceptance_criteria(
+            user_story,
+            context=context,
+            insights=insights_data,
+        )
 
         return {
             "user_story": user_story,

@@ -44,8 +44,81 @@ class AcceptanceCriteriaError(Exception):
     """Raised when acceptance criteria cannot be generated."""
 
 
+def _collect_story_evidence(user_story: str, insights: dict | None) -> list[str]:
+    """Pull relevant pain points or feature requests from analyzed insights."""
+    if not insights:
+        return []
+    words = {w for w in user_story.lower().split() if len(w) > 3}
+    evidence: list[str] = []
+    for pain in insights.get("pain_points", [])[:5]:
+        theme = str(pain.get("theme", ""))
+        quotes = pain.get("example_quotes", [])
+        quote = quotes[0] if quotes else ""
+        if not words or any(w in theme.lower() or w in quote.lower() for w in words):
+            evidence.append(f"{theme}: {quote}" if quote else theme)
+    return evidence[:3]
+
+
+def _build_fallback_criteria(
+    user_story: str,
+    context: str = "",
+    evidence: list[str] | None = None,
+) -> list[dict]:
+    """Generate deterministic testable criteria when GROQ_API_KEY is not configured."""
+    story = user_story.strip().rstrip(".")
+    criteria = [
+        {
+            "id": 1,
+            "criterion": f"Given valid inputs, the user can successfully complete the workflow: {story}.",
+            "category": "functional",
+            "completed": False,
+        },
+        {
+            "id": 2,
+            "criterion": "The UI displays a clear loading state while the request is processing and renders the result upon completion.",
+            "category": "functional",
+            "completed": False,
+        },
+        {
+            "id": 3,
+            "criterion": "Empty, missing, or oversized inputs are rejected before processing with an actionable validation message.",
+            "category": "validation",
+            "completed": False,
+        },
+        {
+            "id": 4,
+            "criterion": "Boundary values (minimum and maximum allowed lengths or counts) are handled without truncation or crash.",
+            "category": "validation",
+            "completed": False,
+        },
+        {
+            "id": 5,
+            "criterion": "If the backend or external service fails or times out, a clear error message is shown and the user can retry without losing input.",
+            "category": "error_handling",
+            "completed": False,
+        },
+    ]
+    if context.strip():
+        criteria.append({
+            "id": len(criteria) + 1,
+            "criterion": f"The implementation satisfies the specified constraint: {context.strip().rstrip('.')}.",
+            "category": "functional",
+            "completed": False,
+        })
+    if evidence:
+        criteria.append({
+            "id": len(criteria) + 1,
+            "criterion": f"Verified that the workflow resolves the reported user pain point ({evidence[0]}).",
+            "category": "functional",
+            "completed": False,
+        })
+    return criteria
+
+
 def generate_acceptance_criteria(
     user_story: str,
+    context: str = "",
+    insights: dict | None = None,
     client: httpx.Client | None = None,
 ) -> list[dict]:
 
@@ -62,12 +135,17 @@ def generate_acceptance_criteria(
             "User story must not exceed 2000 characters."
         )
 
+    context = (context or "").strip()
+    if len(context) > 1000:
+        raise AcceptanceCriteriaError(
+            "Additional context must not exceed 1000 characters."
+        )
+
+    evidence = _collect_story_evidence(user_story, insights)
     api_key = os.getenv("GROQ_API_KEY")
 
     if not api_key:
-        raise AcceptanceCriteriaError(
-            "GROQ_API_KEY is not configured."
-        )
+        return _build_fallback_criteria(user_story, context=context, evidence=evidence)
 
     model = os.getenv(
         "ACCEPTANCE_CRITERIA_MODEL",
@@ -96,7 +174,15 @@ def generate_acceptance_criteria(
                     },
                     {
                         "role": "user",
-                        "content": f"User story:\n{user_story}",
+                        "content": "\n\n".join(
+                            [f"User story:\n{user_story}"]
+                            + ([f"Constraints / Context:\n{context}"] if context else [])
+                            + (
+                                ["Related Customer Feedback:\n" + "\n".join(f"- {e}" for e in evidence)]
+                                if evidence
+                                else []
+                            )
+                        ),
                     },
                 ],
             },

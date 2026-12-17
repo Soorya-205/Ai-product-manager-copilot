@@ -3,7 +3,7 @@ import { loadDemo, uploadFeedback } from "./api";
 import type { Insights } from "./types";
 import { SentimentDonut, StatCards, ThemeBars } from "./components/Overview";
 import PainPoints from "./components/PainPoints";
-import FeaturePolarization from "./components/FeaturePolarization";
+import FeaturePrioritization from "./components/FeaturePrioritization";
 import FeatureClusters from "./components/FeatureClusters";
 import Trends from "./components/Trends";
 import ValidationPanel from "./components/ValidationPanel";
@@ -15,7 +15,7 @@ import PRDGenerator from "./components/PRDGenerator";
 const VIEWS = [
   ["overview", "Overview", "Turn customer feedback into clear product decisions."],
   ["pain", "Pain points", "The problems customers mention most, with their own words as evidence."],
-  ["polarization", "Polarization", "Features that divide users between praise and complaints."],
+  ["prioritization", "Feature Prioritization", "Rank requested features and themes by demand, impact, and effort."],
   ["features", "Feature requests", "Similar requests grouped together and ranked by demand."],
   ["trends", "Trends", "Which themes are growing and which are fading."],
   ["validation", "Validation", "How closely the detection matches hand-labelled feedback."],
@@ -148,8 +148,11 @@ export default function App() {
               )}
 
               {view === "pain" && <PainPoints items={data.pain_points} />}
-              {view === "polarization" && (
-                <FeaturePolarization items={data.feature_polarization} />
+              {view === "prioritization" && (
+                <FeaturePrioritization
+                  clusters={data.feature_clusters}
+                  painPoints={data.pain_points}
+                />
               )}
               {view === "features" && (
                 <FeatureClusters items={data.feature_clusters} />

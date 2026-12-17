@@ -77,7 +77,9 @@ export async function askChat(question: string): Promise<ChatReply> {
 }
 
 export const generateAcceptanceCriteria = async (
-  userStory: string
+  userStory: string,
+  context = "",
+  useInsights = true
 ): Promise<AcceptanceCriteriaResponse> => {
   const res = await fetch("/api/acceptance-criteria", {
     method: "POST",
@@ -86,6 +88,8 @@ export const generateAcceptanceCriteria = async (
     },
     body: JSON.stringify({
       user_story: userStory,
+      context,
+      use_insights: useInsights,
     }),
   });
 
