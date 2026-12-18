@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -13,6 +14,7 @@ import pandas as pd
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import store
 from .ingestion import IngestionError, ingest
 from .pipeline import analyze
 from pydantic import BaseModel
@@ -26,9 +28,27 @@ from .prd import generate_prd, PRDGenerationError
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """On start-up, bring back the last saved dataset (if a database is set)."""
+    if store.enabled():
+        try:
+            store.init()
+            latest = store.load_latest()
+            if latest is not None:
+                df, filename = latest
+                STATE["insights"], STATE["source"] = analyze(df), filename
+                print(f"[store] restored '{filename}' ({len(df)} rows) from PostgreSQL")
+        except Exception as e:  # never stop the app from starting
+            print(f"[store] start-up restore skipped: {type(e).__name__}: {e}")
+    yield
+
+
 app = FastAPI(
     title="AI Product Manager Copilot",
     version="0.2.0",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -60,6 +80,7 @@ def _run(filename: str, content: bytes) -> dict:
             detail=f"Analysis failed: {type(e).__name__}: {e}",
         )
 
+    store.save_dataset(filename, df)  # no-op unless DATABASE_URL is set
     return STATE["insights"]
 
 
@@ -69,6 +90,7 @@ def health():
         "status": "ok",
         "has_data": STATE["insights"] is not None,
         "source": STATE["source"],
+        "persistent": store.enabled(),
     }
 
 

@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { loadDemo, uploadFeedback } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { fetchInsights, loadDemo, uploadFeedback } from "./api";
 import type { Insights } from "./types";
 import { SentimentDonut, StatCards, ThemeBars } from "./components/Overview";
 import PainPoints from "./components/PainPoints";
@@ -33,6 +33,15 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // When the page opens or is refreshed, show the data the back end already
+  // holds (kept in PostgreSQL when DATABASE_URL is set). A 404 just means
+  // nothing has been loaded yet.
+  useEffect(() => {
+    fetchInsights()
+      .then(setData)
+      .catch(() => {});
+  }, []);
 
   async function run(job: () => Promise<Insights>) {
     setBusy(true);
