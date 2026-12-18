@@ -111,3 +111,41 @@ in each terminal.
 
 **Note:** Both the backend and frontend servers must be running for the application to function correctly.
 
+### Optional: PostgreSQL storage
+
+By default, uploaded data is kept in memory and is lost when the back end restarts. To keep it, you can use PostgreSQL. **This is optional**: if you skip it, the project runs exactly as before.
+
+**1. Install PostgreSQL** (version 16 or 17) from https://www.postgresql.org/download/windows/. Keep the default port `5432` and remember the password you set for the `postgres` user.
+
+**2. Create the database.** Open **SQL Shell (psql)**, press Enter four times, type your password, then run:
+
+```
+CREATE DATABASE productpilot;
+```
+
+**3. Install the driver** (from the `backend` folder, with the virtual environment active):
+
+```
+pip install -r requirements.txt
+```
+
+**4. Add this line to your own `backend/.env`** (use your real password, with no quotes and no spaces):
+
+```
+DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/productpilot
+```
+
+If your password contains special characters such as `@ : / # ?`, URL-encode them (for example `@` becomes `%40`).
+
+**5. Start the back end** as usual. After uploading data, restart the back end. You should see a line like:
+
+```
+[store] restored 'sample_feedback.csv' (215 rows) from PostgreSQL
+```
+
+You can also open http://127.0.0.1:8000/api/health, which shows `"persistent": true` when the database is connected.
+
+**Notes**
+- Never commit your `.env` file. It contains your password.
+- Only the most recent upload is restored on start-up.
+- While the tests run, the database is switched off on purpose, so tests never write into your real data.
