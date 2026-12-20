@@ -42,6 +42,26 @@ export interface PRDRequest {
   use_insights?: boolean;
 }
 
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  description: string;
+  source: string;
+  created_at: string;
+  summary: {
+    total?: number;
+    pain_points?: number;
+    feature_requests?: number;
+    praise?: number;
+    themes_detected?: number;
+  };
+}
+
+export interface ProjectListResponse {
+  projects: ProjectSummary[];
+  active_project_id: string | null;
+}
+
 async function handle(pending: Promise<Response>): Promise<Insights> {
   const res = await pending;
   if (!res.ok) {
@@ -116,4 +136,42 @@ export const generatePRD = async (payload: PRDRequest): Promise<PRDDocument> => 
   }
 
   return res.json();
+};
+
+export const fetchProjects = async (): Promise<ProjectListResponse> => {
+  const res = await fetch("/api/projects");
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
+  return res.json();
+};
+
+export const saveProject = async (
+  name: string,
+  description = ""
+): Promise<ProjectSummary> => {
+  const res = await fetch("/api/projects", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, description }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
+  return res.json();
+};
+
+export const loadProject = (projectId: string) =>
+  handle(fetch(`/api/projects/${encodeURIComponent(projectId)}/load`, { method: "POST" }));
+
+export const deleteProject = async (projectId: string): Promise<void> => {
+  const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
 };

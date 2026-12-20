@@ -1342,3 +1342,92 @@ code {
     grid-template-columns: 1fr;
   }
 }
+
+
+/* =========================================================
+   THEME TOGGLE & DARK / BRIGHT MODE
+   ========================================================= */
+
+.side {
+  display: flex;
+  flex-direction: column;
+}
+
+.theme-switch {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.theme-toggle {
+  width: 100%;
+  justify-content: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-theme="dark"] {
+  --ink: #f1f5f9;
+  --muted: #94a3b8;
+  --line: #334155;
+  --purple: #818cf8;
+  --bg: #0f172a;
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] .side,
+:root[data-theme="dark"] .panel,
+:root[data-theme="dark"] .card,
+:root[data-theme="dark"] .pain-summary-card,
+:root[data-theme="dark"] .pain-intro,
+:root[data-theme="dark"] .notice {
+  background: #1e293b;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .logo {
+  background: #312e81;
+  color: #c7d2fe;
+}
+
+:root[data-theme="dark"] .nav button {
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .nav button:hover,
+:root[data-theme="dark"] .nav button.active {
+  background: #273449;
+  color: var(--ink);
+}
+
+:root[data-theme="dark"] .btn.secondary {
+  background: #273449;
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] input,
+:root[data-theme="dark"] textarea,
+:root[data-theme="dark"] select {
+  background: #0f172a;
+  color: var(--ink);
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] table th,
+:root[data-theme="dark"] table td {
+  border-color: var(--line);
+}
+
+:root[data-theme="dark"] blockquote,
+:root[data-theme="dark"] .pill,
+:root[data-theme="dark"] code {
+  background: #273449;
+  color: var(--ink);
+}

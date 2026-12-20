@@ -14,7 +14,7 @@ interface PriorityItem {
   title: string;
   demand: number;
   sources: number;
-  baseScore: number;
+  defaultConfidence: number;
   quotes: string[];
   meta: string;
 }
@@ -29,48 +29,90 @@ function priorityLevel(score: number): "high" | "medium" | "low" {
   return "low";
 }
 
+function buildRankReason(params: {
+  demand: number;
+  maxDemand: number;
+  impact: number;
+  confidence: number;
+  effort: number;
+  wReach: number;
+  wImpact: number;
+  wConfidence: number;
+  wEffort: number;
+}): string {
+  const parts: string[] = [];
+  const demandRatio = params.demand / Math.max(1, params.maxDemand);
+
+  if (demandRatio >= 0.6) {
+    parts.push(`many requests (${params.demand})`);
+  } else if (demandRatio >= 0.3) {
+    parts.push(`moderate requests (${params.demand})`);
+  } else {
+    parts.push(`fewer requests (${params.demand})`);
+  }
+
+  if (params.impact >= 4) {
+    parts.push(`high impact (${params.impact}/5)`);
+  } else if (params.impact <= 2) {
+    parts.push(`low impact (${params.impact}/5)`);
+  }
+
+  if (params.effort <= 2) {
+    parts.push(`small effort (${params.effort}/5)`);
+  } else if (params.effort >= 4) {
+    parts.push(`large effort (${params.effort}/5)`);
+  }
+
+  if (params.confidence >= 0.9) {
+    parts.push(`high confidence (${Math.round(params.confidence * 100)}%)`);
+  } else if (params.confidence <= 0.6) {
+    parts.push(`low confidence (${Math.round(params.confidence * 100)}%)`);
+  }
+
+  const emphasized: string[] = [];
+  if (params.wReach > 1.2) emphasized.push("reach");
+  if (params.wImpact > 1.2) emphasized.push("impact");
+  if (params.wConfidence > 1.2) emphasized.push("confidence");
+  if (params.wEffort > 1.2) emphasized.push("effort");
+  if (emphasized.length > 0) {
+    parts.push(`${emphasized.join("/")} weighted higher`);
+  }
+
+  return parts.join(", ");
+}
+
 export default function FeaturePrioritization({ clusters, painPoints }: Props) {
   const [filter, setFilter] = useState<KindFilter>("all");
-  const [effortById, setEffortById] = useState<Record<string, number>>({});
+  const [wReach, setWReach] = useState(1.0);
+  const [wImpact, setWImpact] = useState(1.0);
+  const [wConfidence, setWConfidence] = useState(1.0);
+  const [wEffort, setWEffort] = useState(1.0);
+
   const [impactById, setImpactById] = useState<Record<string, number>>({});
+  const [confidenceById, setConfidenceById] = useState<Record<string, number>>({});
+  const [effortById, setEffortById] = useState<Record<string, number>>({});
 
   const baseItems = useMemo<PriorityItem[]>(() => {
-    const maxRequests = Math.max(1, ...clusters.map((c) => c.requests));
-    const maxMentions = Math.max(1, ...painPoints.map((p) => p.mentions));
-
-    const clusterItems: PriorityItem[] = clusters.map((c) => {
-      const demandScore = (c.requests / maxRequests) * 70;
-      const reachScore = Math.min(30, c.unique_sources * 10);
-      return {
-        id: `cluster-${c.cluster_id}`,
-        kind: "feature_request",
-        title: c.title,
-        demand: c.requests,
-        sources: c.unique_sources,
-        baseScore: Math.round(clamp(demandScore + reachScore, 0, 100)),
-        quotes: c.example_texts.slice(0, 2),
-        meta: `${c.first_seen} → ${c.last_seen}`,
-      };
-    });
+    const clusterItems: PriorityItem[] = clusters.map((c) => ({
+      id: `cluster-${c.cluster_id}`,
+      kind: "feature_request",
+      title: c.title,
+      demand: c.requests,
+      sources: c.unique_sources,
+      defaultConfidence: c.unique_sources >= 3 ? 1.0 : c.unique_sources === 2 ? 0.8 : 0.5,
+      quotes: c.example_texts.slice(0, 2),
+      meta: `${c.first_seen} → ${c.last_seen}`,
+    }));
 
     const painItems: PriorityItem[] = painPoints.map((p) => {
-      const computed =
-        p.priority_score ??
-        Math.round(
-          clamp(
-            (p.mentions / maxMentions) * 70 +
-              Math.min(30, (p.source_count ?? p.sources.length) * 10),
-            0,
-            100
-          )
-        );
+      const sources = p.source_count ?? p.sources.length;
       return {
         id: `pain-${p.theme}`,
         kind: "pain_point",
         title: p.theme,
         demand: p.mentions,
-        sources: p.source_count ?? p.sources.length,
-        baseScore: Math.round(clamp(computed, 0, 100)),
+        sources,
+        defaultConfidence: sources >= 3 ? 1.0 : sources === 2 ? 0.8 : 0.5,
         quotes: p.example_quotes.slice(0, 2),
         meta: `${p.share_of_pain_points}% of pain points`,
       };
@@ -79,28 +121,69 @@ export default function FeaturePrioritization({ clusters, painPoints }: Props) {
     return [...clusterItems, ...painItems];
   }, [clusters, painPoints]);
 
+  const maxDemand = useMemo(
+    () => Math.max(1, ...baseItems.map((item) => item.demand)),
+    [baseItems]
+  );
+
   const rankedItems = useMemo(() => {
     return baseItems
       .filter((item) => filter === "all" || item.kind === filter)
       .map((item) => {
-        const effort = effortById[item.id] ?? 3;
         const impact = impactById[item.id] ?? 3;
-        // Adjust base demand score with PM Impact (1-5) and Effort (1-5)
-        const adjusted = clamp(
-          Math.round(item.baseScore * 0.7 + impact * 8 - effort * 3 + 5),
-          0,
-          100
-        );
+        const confidence = confidenceById[item.id] ?? item.defaultConfidence;
+        const effort = effortById[item.id] ?? 3;
+
+        // Weighted RICE: ((Reach * wReach) * (Impact * wImpact) * (Confidence * wConfidence)) / (Effort * wEffort)
+        const reachNorm = (item.demand / maxDemand) * 10;
+        const riceRaw =
+          (reachNorm * wReach * (impact * wImpact) * (confidence * wConfidence)) /
+          Math.max(0.25, effort * wEffort);
+        const score = clamp(Math.round(riceRaw * 2.5), 0, 100);
+
+        const reason = buildRankReason({
+          demand: item.demand,
+          maxDemand,
+          impact,
+          confidence,
+          effort,
+          wReach,
+          wImpact,
+          wConfidence,
+          wEffort,
+        });
+
         return {
           ...item,
-          effort,
           impact,
-          score: adjusted,
-          level: priorityLevel(adjusted),
+          confidence,
+          effort,
+          riceRaw: Number(riceRaw.toFixed(1)),
+          score,
+          level: priorityLevel(score),
+          reason,
         };
       })
-      .sort((a, b) => b.score - a.score || b.demand - a.demand);
-  }, [baseItems, filter, effortById, impactById]);
+      .sort((a, b) => b.score - a.score || b.riceRaw - a.riceRaw || b.demand - a.demand);
+  }, [
+    baseItems,
+    filter,
+    maxDemand,
+    impactById,
+    confidenceById,
+    effortById,
+    wReach,
+    wImpact,
+    wConfidence,
+    wEffort,
+  ]);
+
+  const resetWeights = () => {
+    setWReach(1.0);
+    setWImpact(1.0);
+    setWConfidence(1.0);
+    setWEffort(1.0);
+  };
 
   if (!baseItems.length) {
     return (
@@ -108,7 +191,7 @@ export default function FeaturePrioritization({ clusters, painPoints }: Props) {
         <h3>No features or pain points to prioritize</h3>
         <p>
           Load demo data or import customer feedback to rank features and pain
-          points by demand and impact.
+          points using RICE scoring.
         </p>
       </div>
     );
@@ -121,12 +204,80 @@ export default function FeaturePrioritization({ clusters, painPoints }: Props) {
     <div className="pain-intelligence">
       <div className="pain-intro">
         <div>
-          <span className="eyebrow">ROADMAP RANKING</span>
+          <span className="eyebrow">RICE PRIORITIZATION</span>
           <h2>Feature prioritization</h2>
           <p>
-            Rank feature requests and customer pain themes by demand, reach,
-            impact, and effort to decide what to build next.
+            Ranks features using{" "}
+            <code>(Reach × Impact × Confidence) / Effort</code>. Adjust the
+            scoring weights or individual values to recalculate ranks and reasons.
           </p>
+        </div>
+      </div>
+
+      <div className="panel" style={{ display: "grid", gap: "12px" }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            flexWrap: "wrap",
+            gap: "8px",
+          }}
+        >
+          <strong>Scoring weights</strong>
+          <button className="btn secondary" onClick={resetWeights}>
+            Reset weights
+          </button>
+        </div>
+
+        <div className="pain-metrics">
+          <label style={{ display: "grid", gap: "4px" }}>
+            <small>Reach weight ({wReach.toFixed(1)}×)</small>
+            <input
+              type="range"
+              min="0.5"
+              max="2.0"
+              step="0.1"
+              value={wReach}
+              onChange={(e) => setWReach(Number(e.target.value))}
+            />
+          </label>
+
+          <label style={{ display: "grid", gap: "4px" }}>
+            <small>Impact weight ({wImpact.toFixed(1)}×)</small>
+            <input
+              type="range"
+              min="0.5"
+              max="2.0"
+              step="0.1"
+              value={wImpact}
+              onChange={(e) => setWImpact(Number(e.target.value))}
+            />
+          </label>
+
+          <label style={{ display: "grid", gap: "4px" }}>
+            <small>Confidence weight ({wConfidence.toFixed(1)}×)</small>
+            <input
+              type="range"
+              min="0.5"
+              max="2.0"
+              step="0.1"
+              value={wConfidence}
+              onChange={(e) => setWConfidence(Number(e.target.value))}
+            />
+          </label>
+
+          <label style={{ display: "grid", gap: "4px" }}>
+            <small>Effort weight ({wEffort.toFixed(1)}×)</small>
+            <input
+              type="range"
+              min="0.5"
+              max="2.0"
+              step="0.1"
+              value={wEffort}
+              onChange={(e) => setWEffort(Number(e.target.value))}
+            />
+          </label>
         </div>
       </div>
 
@@ -143,16 +294,16 @@ export default function FeaturePrioritization({ clusters, painPoints }: Props) {
 
         <div className="pain-summary-card">
           <small>Top priority</small>
-          <strong>{topItem ? topItem.title : "—"}</strong>
+          <strong>{topItem ? `${topItem.title} (${topItem.score})` : "—"}</strong>
         </div>
       </div>
 
       <div className="pain-section-heading">
         <div>
-          <h3>Prioritized backlog</h3>
+          <h3>Ranked backlog</h3>
           <p>
-            Adjust Impact (1–5) and Effort (1–5) on any item to recalculate its
-            priority score in real time.
+            Every rank includes its calculated RICE score and the reason behind
+            its position.
           </p>
         </div>
         <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -198,9 +349,16 @@ export default function FeaturePrioritization({ clusters, painPoints }: Props) {
               </div>
             </div>
 
+            <p style={{ margin: 0 }}>
+              <strong>
+                {index + 1}. {item.title} (score {item.score}):
+              </strong>{" "}
+              {item.reason}.
+            </p>
+
             <div className="priority-score-section">
               <div>
-                <small>Priority score</small>
+                <small>RICE score</small>
                 <strong>
                   {item.score}
                   <span>/100</span>
@@ -223,10 +381,6 @@ export default function FeaturePrioritization({ clusters, painPoints }: Props) {
                 <strong>{item.demand}</strong>
               </div>
               <div>
-                <small>Sources</small>
-                <strong>{item.sources}</strong>
-              </div>
-              <div>
                 <small>Impact (1–5)</small>
                 <select
                   aria-label={`Impact for ${item.title}`}
@@ -243,6 +397,23 @@ export default function FeaturePrioritization({ clusters, painPoints }: Props) {
                       {n}
                     </option>
                   ))}
+                </select>
+              </div>
+              <div>
+                <small>Confidence</small>
+                <select
+                  aria-label={`Confidence for ${item.title}`}
+                  value={item.confidence}
+                  onChange={(e) =>
+                    setConfidenceById((prev) => ({
+                      ...prev,
+                      [item.id]: Number(e.target.value),
+                    }))
+                  }
+                >
+                  <option value={0.5}>50%</option>
+                  <option value={0.8}>80%</option>
+                  <option value={1.0}>100%</option>
                 </select>
               </div>
               <div>

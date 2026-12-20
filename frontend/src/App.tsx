@@ -11,9 +11,11 @@ import FeedbackTable from "./components/FeedbackTable";
 import Chat from "./components/Chat";
 import AcceptanceCriteria from "./components/AcceptanceCriteria";
 import PRDGenerator from "./components/PRDGenerator";
+import Projects from "./components/Projects";
 
 const VIEWS = [
   ["overview", "Overview", "Turn customer feedback into clear product decisions."],
+  ["projects", "Projects", "Save, organize, and switch between multiple feedback datasets."],
   ["pain", "Pain points", "The problems customers mention most, with their own words as evidence."],
   ["prioritization", "Feature Prioritization", "Rank requested features and themes by demand, impact, and effort."],
   ["features", "Feature requests", "Similar requests grouped together and ranked by demand."],
@@ -29,6 +31,13 @@ type ViewId = (typeof VIEWS)[number][0];
 
 export default function App() {
   const [view, setView] = useState<ViewId>("overview");
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    const saved = localStorage.getItem("theme");
+    if (saved === "light" || saved === "dark") return saved;
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light";
+  });
   const [data, setData] = useState<Insights | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +51,11 @@ export default function App() {
       .then(setData)
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem("theme", theme);
+  }, [theme]);
 
   async function run(job: () => Promise<Insights>) {
     setBusy(true);
@@ -80,6 +94,17 @@ export default function App() {
             </button>
           ))}
         </nav>
+
+        <div className="theme-switch">
+          <button
+            type="button"
+            className="btn secondary theme-toggle"
+            onClick={() => setTheme((t) => (t === "light" ? "dark" : "light"))}
+            aria-label={`Switch to ${theme === "light" ? "dark" : "bright"} mode`}
+          >
+            {theme === "light" ? "🌙 Dark mode" : "☀️ Bright mode"}
+          </button>
+        </div>
       </aside>
 
       <main className="main">
@@ -133,8 +158,17 @@ export default function App() {
 
           {view === "acceptance" && <AcceptanceCriteria />}
           {view === "prd" && <PRDGenerator />}
+          {view === "projects" && (
+            <Projects
+              hasData={Boolean(data)}
+              onLoaded={(insights) => {
+                setData(insights);
+                setError(null);
+              }}
+            />
+          )}
 
-          {view !== "acceptance" && view !== "prd" && !data && !busy && (
+          {view !== "acceptance" && view !== "prd" && view !== "projects" && !data && !busy && (
             <div className="panel empty">
               <h3>No feedback yet</h3>
               <p>
@@ -144,7 +178,7 @@ export default function App() {
             </div>
           )}
 
-          {data && view !== "acceptance" && view !== "prd" && (
+          {data && view !== "acceptance" && view !== "prd" && view !== "projects" && (
             <>
               {view === "overview" && (
                 <>

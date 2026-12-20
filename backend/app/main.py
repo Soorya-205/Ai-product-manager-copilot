@@ -24,6 +24,13 @@ from .acceptance_criteria import (
     AcceptanceCriteriaError,
 )
 from .prd import generate_prd, PRDGenerationError
+from .projects import (
+    ProjectError,
+    delete_project,
+    get_project,
+    list_projects,
+    save_project,
+)
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
@@ -58,7 +65,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-STATE: dict = {"insights": None, "source": None}
+STATE: dict = {"insights": None, "source": None, "project_id": None}
 
 
 def _run(filename: str, content: bytes) -> dict:
@@ -73,7 +80,7 @@ def _run(filename: str, content: bytes) -> dict:
         )
 
     try:
-        STATE["insights"], STATE["source"] = analyze(df), filename
+        STATE["insights"], STATE["source"], STATE["project_id"] = analyze(df), filename, None
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -91,6 +98,7 @@ def health():
         "has_data": STATE["insights"] is not None,
         "source": STATE["source"],
         "persistent": store.enabled(),
+        "active_project_id": STATE["project_id"],
     }
 
 
@@ -186,3 +194,58 @@ def create_prd(payload: PRDRequest):
         )
     except PRDGenerationError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+class ProjectCreate(BaseModel):
+    name: str
+    description: str = ""
+
+
+@app.get("/api/projects")
+def get_projects():
+    """List all saved dataset projects."""
+    return {
+        "projects": list_projects(),
+        "active_project_id": STATE["project_id"],
+    }
+
+
+@app.post("/api/projects")
+def create_project(payload: ProjectCreate):
+    """Save the currently loaded feedback dataset as a named project."""
+    try:
+        project = save_project(
+            name=payload.name,
+            insights=STATE["insights"],
+            source=STATE["source"],
+            description=payload.description,
+        )
+        STATE["project_id"] = project["id"]
+        return project
+    except ProjectError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/projects/{project_id}/load")
+def load_saved_project(project_id: str):
+    """Load a saved project into active dashboard state."""
+    try:
+        record = get_project(project_id)
+        STATE["insights"] = record["insights"]
+        STATE["source"] = record.get("source")
+        STATE["project_id"] = record["id"]
+        return record["insights"]
+    except ProjectError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.delete("/api/projects/{project_id}")
+def remove_project(project_id: str):
+    """Delete a saved project."""
+    try:
+        delete_project(project_id)
+        if STATE["project_id"] == project_id:
+            STATE["project_id"] = None
+        return {"deleted": project_id}
+    except ProjectError as e:
+        raise HTTPException(status_code=404, detail=str(e))
