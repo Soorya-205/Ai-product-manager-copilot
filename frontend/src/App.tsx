@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { fetchInsights, loadDemo, uploadFeedback } from "./api";
 import type { Insights } from "./types";
 import { SentimentDonut, StatCards, ThemeBars } from "./components/Overview";
@@ -14,8 +14,8 @@ import PRDGenerator from "./components/PRDGenerator";
 import Projects from "./components/Projects";
 
 const VIEWS = [
-  ["overview", "Overview", "Turn customer feedback into clear product decisions."],
   ["projects", "Projects", "Save, organize, and switch between multiple feedback datasets."],
+  ["overview", "Overview", "Turn customer feedback into clear product decisions."],
   ["pain", "Pain points", "The problems customers mention most, with their own words as evidence."],
   ["prioritization", "Feature Prioritization", "Rank requested features and themes by demand, impact, and effort."],
   ["features", "Feature requests", "Similar requests grouped together and ranked by demand."],
@@ -30,7 +30,10 @@ const VIEWS = [
 type ViewId = (typeof VIEWS)[number][0];
 
 export default function App() {
-  const [view, setView] = useState<ViewId>("overview");
+  const [view, setView] = useState<ViewId>("projects");
+  const [showFeedbackForm, setShowFeedbackForm] = useState(false);
+  const [activeSource, setActiveSource] = useState<string | null>(null);
+  const [sideOpen, setSideOpen] = useState(true);
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("theme");
     if (saved === "light" || saved === "dark") return saved;
@@ -41,7 +44,6 @@ export default function App() {
   const [data, setData] = useState<Insights | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   // When the page opens or is refreshed, show the data the back end already
   // holds (kept in PostgreSQL when DATABASE_URL is set). A 404 just means
@@ -57,12 +59,14 @@ export default function App() {
     localStorage.setItem("theme", theme);
   }, [theme]);
 
-  async function run(job: () => Promise<Insights>) {
+  async function run(job: () => Promise<Insights>, sourceLabel?: string) {
     setBusy(true);
     setError(null);
 
     try {
-      setData(await job());
+      const next = await job();
+      setData(next);
+      if (sourceLabel) setActiveSource(sourceLabel);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -73,15 +77,58 @@ export default function App() {
   const current = VIEWS.find((v) => v[0] === view)!;
 
   return (
-    <div className="shell">
-      <aside className="side">
-        <div className="brand">
-          <div className="logo">✦</div>
-          <div>
-            <b>ProductPilot</b>
-            <small>AI Product Manager Copilot</small>
+    <div className={`shell ${sideOpen ? "" : "side-collapsed"}`}>
+      <header className="topbar">
+        <div className="topbar-left">
+          <button
+            type="button"
+            className="hamburger-btn"
+            onClick={() => setSideOpen((open) => !open)}
+            aria-label={sideOpen ? "Hide side panel" : "Show side panel"}
+            title={sideOpen ? "Hide side panel" : "Show side panel"}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+          <div className="brand topbar-brand">
+            <div className="logo">✦</div>
+            <div>
+              <b>ProductPilot</b>
+              <small>AI Product Manager Copilot</small>
+            </div>
           </div>
         </div>
+
+        {view !== "acceptance" && view !== "prd" && (
+          <div className="actions">
+            <button
+              className="btn secondary"
+              disabled={busy}
+              onClick={() => {
+                void run(loadDemo, "sample_feedback.csv");
+              }}
+            >
+              Load demo data
+            </button>
+
+            <button
+              className="btn primary"
+              disabled={busy}
+              onClick={() => {
+                setView("projects");
+                setShowFeedbackForm(true);
+              }}
+            >
+              Load feedback
+            </button>
+          </div>
+        )}
+      </header>
+
+      <aside className={`side ${sideOpen ? "open" : "closed"}`} aria-label="Sidebar navigation">
 
         <nav className="nav" aria-label="Sections">
           {VIEWS.map(([id, label]) => (
@@ -114,38 +161,6 @@ export default function App() {
               <h1>{current[1]}</h1>
               <p>{current[2]}</p>
             </div>
-
-            {view !== "acceptance" && view !== "prd" && (
-              <div className="actions">
-                <button
-                  className="btn secondary"
-                  disabled={busy}
-                  onClick={() => run(loadDemo)}
-                >
-                  Load demo data
-                </button>
-
-                <button
-                  className="btn primary"
-                  disabled={busy}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  Import feedback
-                </button>
-
-                <input
-                  ref={fileRef}
-                  type="file"
-                  hidden
-                  accept=".csv,.txt,.xlsx,.pdf"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) run(() => uploadFeedback(f));
-                    e.target.value = "";
-                  }}
-                />
-              </div>
-            )}
           </div>
 
           {busy && <div className="notice">Analysing feedback…</div>}
@@ -161,10 +176,17 @@ export default function App() {
           {view === "projects" && (
             <Projects
               hasData={Boolean(data)}
-              onLoaded={(insights) => {
+              activeSource={activeSource}
+              showForm={showFeedbackForm}
+              onToggleForm={setShowFeedbackForm}
+              onUploadFile={(file) => run(() => uploadFeedback(file), file.name)}
+              onLoadDemo={() => run(loadDemo, "sample_feedback.csv")}
+              onLoaded={(insights, sourceName) => {
                 setData(insights);
+                if (sourceName) setActiveSource(sourceName);
                 setError(null);
               }}
+              onNavigate={(targetView) => setView(targetView as ViewId)}
             />
           )}
 
