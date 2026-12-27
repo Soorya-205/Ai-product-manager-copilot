@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 from .ingestion import ingest
 from .llm import write_answer
+from .llm_validation import check_answer
 from .nlp import embeddings
 from .pipeline import analyze
 
@@ -63,6 +64,21 @@ HELP_TEXT = ("I answer questions about your customer feedback. Try: "
              "\"What do users like most?\" or \"Why is the app slow?\"")
 
 
+# "Most / top" answers are counted straight from the analysis, so there is nothing for the LLM to get wrong.
+COMPUTED = {"status": "computed", "warnings": [],
+            "checks": [{"name": "computed", "passed": True,
+                        "detail": "Counted directly from the analysis, not written by the AI."}]}
+
+
+def _validate(answer: str, matches: list[dict], question: str) -> dict | None:
+    """Check the AI's answer against its sources. A failure here must never break the chat."""
+    try:
+        return check_answer(answer, matches, question)
+    except Exception as e:      # noqa: BLE001
+        print(f"Answer validation failed: {e}")
+        return None
+
+
 def reply(question: str, insights: dict) -> dict:
     """What the website receives: a short answer plus the comments behind it."""
     if not question.strip():
@@ -75,12 +91,14 @@ def reply(question: str, insights: dict) -> dict:
         return {"answer": HELP_TEXT, "sources": []}
     top = answer_top(question, insights)
     if top is not None:
-        return {"answer": "\n".join(top) or "Nothing found in the analysis.", "sources": []}
+        return {"answer": "\n".join(top) or "Nothing found in the analysis.", "sources": [], "validation": COMPUTED}
     matches = search(question, pd.DataFrame(insights["feedback"]))
     if not matches:
         return {"answer": "I don't have enough information to answer that.", "sources": []}
-    answer = write_answer(question, matches) or "These comments match your question:"
-    return {"answer": answer, "sources": matches}
+    answer, usage = write_answer(question, matches)
+    if not answer:      # no key or the call failed: only the matching comments are shown
+        return {"answer": "These comments match your question:", "sources": matches, "usage": usage}
+    return {"answer": answer, "sources": matches, "usage": usage, "validation": _validate(answer, matches, question)}
 
 
 if __name__ == "__main__":

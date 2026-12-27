@@ -27,3 +27,11 @@
 @keyframes blink { 50% { opacity: .25; } }
 .chat-input { display: flex; gap: 8px; padding: 14px 18px; border-top: 1px solid #e4e6ef; background: #fff; }
 .chat-input input { flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid #d5d8e3; border-radius: 10px; font: inherit; }
+.token-line { margin-top: 6px; font-size: 11.5px; color: #6b7280; }
+.token-total { margin-left: auto; margin-right: 10px; font-size: 12px; color: #6b7280; white-space: nowrap; }
+
+.validation { margin-top: 6px; font-size: 12px; color: #047857; }
+.validation summary { cursor: pointer; font-weight: 600; }
+.validation.warning { color: #b45309; }
+.validation ul { margin: 6px 0 0; padding-left: 18px; color: #4b5563; font-weight: 400; }
+.validation li.bad { color: #b45309; }

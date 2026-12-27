@@ -81,7 +81,10 @@ export const uploadFeedback = (file: File) => {
 
 export const fetchInsights = () => handle(fetch("/api/insights"));
 
-export interface ChatReply { answer: string; sources: { text: string; mentions: number }[] }
+export interface TokenUsage { model: string; prompt_tokens: number; completion_tokens: number; total_tokens: number }
+export interface ValidationCheck { name: string; passed: boolean; detail: string; skipped?: boolean }
+export interface AnswerValidation { status: "verified" | "warning" | "computed"; checks: ValidationCheck[]; warnings: string[] }
+export interface ChatReply { answer: string; sources: { text: string; mentions: number }[]; usage?: TokenUsage | null; validation?: AnswerValidation | null }
 
 export async function askChat(question: string): Promise<ChatReply> {
   const res = await fetch("/api/chat", {
