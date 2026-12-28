@@ -33,7 +33,12 @@ def search(question: str, df: pd.DataFrame, top_k: int = 5) -> list[dict]:
 
 
 def _example(insights: dict, kind: str, theme: str) -> str:
-    return next((f["text"] for f in insights["feedback"] if f["type"] == kind and f["theme"] == theme), "")
+    """A short comment for this theme: the first one of readable length, cut at about 100 characters."""
+    texts = [" ".join(f["text"].split()) for f in insights["feedback"] if f["type"] == kind and f["theme"] == theme]
+    if not texts:
+        return ""
+    text = next((t for t in texts if 30 <= len(t) <= 100), texts[0])
+    return text if len(text) <= 100 else text[:100].rsplit(" ", 1)[0] + "..."
 
 
 def answer_top(question: str, insights: dict) -> list[str] | None:
@@ -51,8 +56,13 @@ def answer_top(question: str, insights: dict) -> list[str] | None:
         ranked = sorted(counts.items(), key=lambda kv: -kv[1])[:3]
         return [f"{t}: {n} mentions, e.g. \"{_example(insights, 'praise', t)}\"" for t, n in ranked]
     if re.search(r"\b(complain\w*|problems?|issues?|pain|bugs?|frustrat\w*)\b", q):
-        return [f"{t['theme']}: {t['mentions']} mentions, e.g. \"{_example(insights, 'pain_point', t['theme'])}\""
-                for t in insights["themes"][:3]]
+        named = [t for t in insights["themes"] if not t["theme"].startswith("Emerging")]
+        lines = [f"{t['theme']}: {t['mentions']} mentions, e.g. \"{_example(insights, 'pain_point', t['theme'])}\""
+                 for t in named[:3]]
+        other = sum(t["mentions"] for t in insights["themes"] if t["theme"].startswith("Emerging"))
+        if other:
+            lines.append(f"Also: {other} mentions don't fit a named theme.")
+        return lines
     return None
 
 
