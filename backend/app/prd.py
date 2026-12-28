@@ -9,6 +9,8 @@ from typing import Any
 
 import httpx
 
+from .token_usage import record_usage
+
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 SYSTEM_PROMPT = """
@@ -279,6 +281,7 @@ def generate_prd(
     evidence = _collect_evidence(feature_idea, insights)
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
+        record_usage("prd", None, model="local-template", mode="local")
         return _build_template_prd(feature_idea, target_users, context, evidence)
 
     model = os.getenv("PRD_MODEL") or os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
@@ -318,7 +321,9 @@ def generate_prd(
                 f"Groq API returned HTTP {response.status_code}: {response.text[:500]}"
             )
 
-        content = response.json()["choices"][0]["message"]["content"]
+        resp_json = response.json()
+        record_usage("prd", resp_json.get("usage"), model=model, mode="groq")
+        content = resp_json["choices"][0]["message"]["content"]
         raw = json.loads(content)
         if not isinstance(raw, dict):
             raise PRDGenerationError("AI returned an invalid PRD structure.")

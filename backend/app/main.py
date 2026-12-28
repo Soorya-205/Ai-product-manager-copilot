@@ -15,7 +15,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import store
-from .ingestion import IngestionError, ingest
+from .ingestion import IngestionError, ingest_with_report
 from .pipeline import analyze
 from pydantic import BaseModel
 from .chat import reply
@@ -31,6 +31,7 @@ from .projects import (
     list_projects,
     save_project,
 )
+from .token_usage import get_usage_summary, reset_usage
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 SAMPLE = DATA_DIR / "sample_feedback.csv"
@@ -70,7 +71,7 @@ STATE: dict = {"insights": None, "source": None, "project_id": None}
 
 def _run(filename: str, content: bytes) -> dict:
     try:
-        df = ingest(filename, content)
+        df, cleaning_report = ingest_with_report(filename, content)
     except IngestionError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -80,7 +81,9 @@ def _run(filename: str, content: bytes) -> dict:
         )
 
     try:
-        STATE["insights"], STATE["source"], STATE["project_id"] = analyze(df), filename, None
+        insights_data = analyze(df)
+        insights_data["cleaning"] = cleaning_report
+        STATE["insights"], STATE["source"], STATE["project_id"] = insights_data, filename, None
     except Exception as e:
         raise HTTPException(
             status_code=500,
@@ -239,6 +242,18 @@ def load_saved_project(project_id: str):
         raise HTTPException(status_code=404, detail=str(e))
 
 
+@app.get("/api/token-usage")
+def token_usage():
+    """Return accumulated LLM token usage for the current session."""
+    return get_usage_summary()
+
+
+@app.post("/api/token-usage/reset")
+def reset_token_usage():
+    """Reset accumulated LLM token usage counters."""
+    return reset_usage()
+
+
 @app.delete("/api/projects/{project_id}")
 def remove_project(project_id: str):
     """Delete a saved project."""
@@ -249,3 +264,15 @@ def remove_project(project_id: str):
         return {"deleted": project_id}
     except ProjectError as e:
         raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.get("/api/token-usage")
+def token_usage():
+    """Return accumulated LLM token usage for the current session."""
+    return get_usage_summary()
+
+
+@app.post("/api/token-usage/reset")
+def reset_token_usage():
+    """Reset accumulated LLM token usage counters."""
+    return reset_usage()

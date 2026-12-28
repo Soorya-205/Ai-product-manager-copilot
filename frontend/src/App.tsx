@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { fetchInsights, loadDemo, uploadFeedback } from "./api";
+import { fetchInsights, fetchTokenUsage, loadDemo, uploadFeedback } from "./api";
 import type { Insights } from "./types";
 import { SentimentDonut, StatCards, ThemeBars } from "./components/Overview";
 import PainPoints from "./components/PainPoints";
@@ -12,6 +12,7 @@ import Chat from "./components/Chat";
 import AcceptanceCriteria from "./components/AcceptanceCriteria";
 import PRDGenerator from "./components/PRDGenerator";
 import Projects from "./components/Projects";
+import TokenUsage from "./components/TokenUsage";
 
 const VIEWS = [
   ["projects", "Projects", "Save, organize, and switch between multiple feedback datasets."],
@@ -25,6 +26,7 @@ const VIEWS = [
   ["chat", "Chat", "Ask questions about your customer feedback."],
   ["acceptance", "Acceptance Criteria", "Generate testable acceptance criteria for user stories."],
   ["prd", "PRD Generator", "Generate a structured Product Requirements Document from an idea and feedback."],
+  ["tokens", "Token Usage", "Monitor LLM prompt and completion tokens used during analysis."],
 ] as const;
 
 type ViewId = (typeof VIEWS)[number][0];
@@ -42,6 +44,7 @@ export default function App() {
       : "light";
   });
   const [data, setData] = useState<Insights | null>(null);
+  const [totalTokens, setTotalTokens] = useState<number>(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,6 +61,12 @@ export default function App() {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    fetchTokenUsage()
+      .then((res) => setTotalTokens(res.total_tokens))
+      .catch(() => {});
+  }, [view]);
 
   async function run(job: () => Promise<Insights>, sourceLabel?: string) {
     setBusy(true);
@@ -102,30 +111,41 @@ export default function App() {
           </div>
         </div>
 
-        {view !== "acceptance" && view !== "prd" && (
-          <div className="actions">
-            <button
-              className="btn secondary"
-              disabled={busy}
-              onClick={() => {
-                void run(loadDemo, "sample_feedback.csv");
-              }}
-            >
-              Load demo data
-            </button>
+        <div className="actions">
+          <button
+            type="button"
+            className="btn secondary"
+            onClick={() => setView("tokens")}
+            title="View LLM token usage"
+          >
+            Tokens: {totalTokens.toLocaleString()}
+          </button>
 
-            <button
-              className="btn primary"
-              disabled={busy}
-              onClick={() => {
-                setView("projects");
-                setShowFeedbackForm(true);
-              }}
-            >
-              Load feedback
-            </button>
-          </div>
-        )}
+          {view !== "acceptance" && view !== "prd" && view !== "tokens" && (
+            <>
+              <button
+                className="btn secondary"
+                disabled={busy}
+                onClick={() => {
+                  void run(loadDemo, "sample_feedback.csv");
+                }}
+              >
+                Load demo data
+              </button>
+
+              <button
+                className="btn primary"
+                disabled={busy}
+                onClick={() => {
+                  setView("projects");
+                  setShowFeedbackForm(true);
+                }}
+              >
+                Load feedback
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       <aside className={`side ${sideOpen ? "open" : "closed"}`} aria-label="Sidebar navigation">
@@ -173,6 +193,7 @@ export default function App() {
 
           {view === "acceptance" && <AcceptanceCriteria />}
           {view === "prd" && <PRDGenerator />}
+          {view === "tokens" && <TokenUsage onUpdate={setTotalTokens} />}
           {view === "projects" && (
             <Projects
               hasData={Boolean(data)}
@@ -190,7 +211,7 @@ export default function App() {
             />
           )}
 
-          {view !== "acceptance" && view !== "prd" && view !== "projects" && !data && !busy && (
+          {view !== "acceptance" && view !== "prd" && view !== "projects" && view !== "tokens" && !data && !busy && (
             <div className="panel empty">
               <h3>No feedback yet</h3>
               <p>
@@ -200,10 +221,42 @@ export default function App() {
             </div>
           )}
 
-          {data && view !== "acceptance" && view !== "prd" && view !== "projects" && (
+          {data && view !== "acceptance" && view !== "prd" && view !== "projects" && view !== "tokens" && (
             <>
               {view === "overview" && (
                 <>
+                  {data.cleaning && (
+                    <div
+                      className="panel"
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        flexWrap: "wrap",
+                        gap: "10px",
+                        marginBottom: "16px",
+                      }}
+                    >
+                      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                        <strong>Data Cleaning:</strong>
+                        <span className="pill">
+                          {data.cleaning.raw_rows} raw → {data.cleaning.kept_rows} usable ({data.cleaning.retention_pct}%)
+                        </span>
+                        <span className="pill">
+                          {data.cleaning.dropped_duplicates} duplicates removed
+                        </span>
+                        <span className="pill">
+                          {data.cleaning.dropped_short} noise dropped
+                        </span>
+                      </div>
+                      <button
+                        className="btn secondary"
+                        onClick={() => setView("validation")}
+                      >
+                        Verify & Validate Data →
+                      </button>
+                    </div>
+                  )}
                   <StatCards s={data.summary} />
                   <div className="cols">
                     <SentimentDonut sentiment={data.sentiment} />
@@ -224,7 +277,11 @@ export default function App() {
               )}
               {view === "trends" && <Trends trends={data.trends} />}
               {view === "validation" && (
-                <ValidationPanel v={data.validation} />
+                <ValidationPanel
+                  v={data.validation}
+                  cleaning={data.cleaning}
+                  feedback={data.feedback}
+                />
               )}
               {view === "feedback" && (
                 <FeedbackTable rows={data.feedback} />

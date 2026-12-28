@@ -41,7 +41,7 @@ class IngestionError(ValueError):
     pass
 
 
-def parse_file(filename: str, content: bytes) -> pd.DataFrame:
+def parse_file_with_mapping(filename: str, content: bytes) -> tuple[pd.DataFrame, dict[str, str]]:
     ext = "." + filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
     if ext not in ALLOWED:
         raise IngestionError(f"Unsupported file type '{ext}'. Use CSV, XLSX, TXT or PDF.")
@@ -63,21 +63,36 @@ def parse_file(filename: str, content: bytes) -> pd.DataFrame:
         if list(df.columns) == ["text"]:
             df = pd.DataFrame({"text": [s for s in re.split(r"(?<=[.!?])\s+|\n+", raw) if len(s.strip()) > 15]})
     df.columns = [str(c).strip().lower() for c in df.columns]
+    mapping: dict[str, str] = {}
     if "text" not in df.columns:  # find a likely text column
         for c in TEXT_COLS:
             if c in df.columns:
                 df = df.rename(columns={c: "text"})
+                mapping[c] = "text"
                 break
+    else:
+        mapping["text"] = "text"
     if "date" not in df.columns:
         for c in DATE_COLS:
             if c in df.columns:
                 df = df.rename(columns={c: "date"})
+                mapping[c] = "date"
                 break
+    else:
+        mapping["date"] = "date"
     if "source" not in df.columns:
         for c in SOURCE_COLS:
             if c in df.columns:
                 df = df.rename(columns={c: "source"})
+                mapping[c] = "source"
                 break
+    else:
+        mapping["source"] = "source"
+    return df, mapping
+
+
+def parse_file(filename: str, content: bytes) -> pd.DataFrame:
+    df, _ = parse_file_with_mapping(filename, content)
     return df
 
 
@@ -89,17 +104,47 @@ def validate(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def clean(df: pd.DataFrame) -> pd.DataFrame:
+def clean_with_stats(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     df = df.copy()
-    df["text"] = df["text"].astype(str).str.replace(r"\s+", " ", regex=True).str.strip()
-    df = df[df["text"].str.len() >= 8]                       # drop noise / empty
-    # drop exact repeated rows (same text, source and date); the same wording on different days is real signal
+    raw_rows = int(len(df))
+    raw_text = df["text"].astype(str)
+    normalized = raw_text.str.replace(r"\s+", " ", regex=True).str.strip()
+    whitespace_normalized = int((raw_text != normalized).sum())
+    df["text"] = normalized
+
+    short_mask = df["text"].str.len() < 8
+    dropped_short = int(short_mask.sum())
+    dropped_samples: list[dict[str, str]] = [
+        {"text": str(t)[:140], "reason": "too_short"}
+        for t in df.loc[short_mask, "text"].head(3).tolist()
+    ]
+    df = df[~short_mask]
+
     keys = [c for c in ("text", "source", "date") if c in df.columns]
-    df = df.drop_duplicates(subset=keys).reset_index(drop=True)
-    return df
+    dup_mask = df.duplicated(subset=keys, keep="first")
+    dropped_duplicates = int(dup_mask.sum())
+    if len(dropped_samples) < 6:
+        for t in df.loc[dup_mask, "text"].head(6 - len(dropped_samples)).tolist():
+            dropped_samples.append({"text": str(t)[:140], "reason": "duplicate"})
+    df = df[~dup_mask].reset_index(drop=True)
+
+    return df, {
+        "raw_rows": raw_rows,
+        "kept_rows": int(len(df)),
+        "retention_pct": round((len(df) / raw_rows) * 100, 1) if raw_rows else 0.0,
+        "dropped_short": dropped_short,
+        "dropped_duplicates": dropped_duplicates,
+        "whitespace_normalized": whitespace_normalized,
+        "dropped_samples": dropped_samples,
+    }
 
 
-def enrich(df: pd.DataFrame, default_source: str) -> pd.DataFrame:
+def clean(df: pd.DataFrame) -> pd.DataFrame:
+    cleaned, _ = clean_with_stats(df)
+    return cleaned
+
+
+def enrich_with_stats(df: pd.DataFrame, default_source: str) -> tuple[pd.DataFrame, dict]:
     """Metadata enrichment: id, source, date (falls back to today)."""
     df = df.copy()
     if "id" not in df.columns:
@@ -110,18 +155,42 @@ def enrich(df: pd.DataFrame, default_source: str) -> pd.DataFrame:
             df["id"] = range(1, len(df) + 1)
         else:
             df["id"] = num_ids.astype(int)
-    if "source" not in df.columns:
+    missing_sources_filled = "source" not in df.columns
+    if missing_sources_filled:
         df["source"] = default_source
     if "date" in df.columns:
-        df["date"] = pd.to_datetime(df["date"], errors="coerce")
-        df["date"] = df["date"].fillna(pd.Timestamp(date.today()))
+        parsed_dates = pd.to_datetime(df["date"], errors="coerce")
+        missing_dates_filled = int(parsed_dates.isna().sum())
+        df["date"] = parsed_dates.fillna(pd.Timestamp(date.today()))
     else:
+        missing_dates_filled = int(len(df))
         df["date"] = pd.Timestamp(date.today())
-    return df
+    return df, {
+        "missing_dates_filled": missing_dates_filled,
+        "missing_sources_filled": missing_sources_filled,
+    }
+
+
+def enrich(df: pd.DataFrame, default_source: str) -> pd.DataFrame:
+    enriched, _ = enrich_with_stats(df, default_source)
+    return enriched
+
+
+def ingest_with_report(filename: str, content: bytes) -> tuple[pd.DataFrame, dict]:
+    parsed, mapping = parse_file_with_mapping(filename, content)
+    validated = validate(parsed)
+    cleaned, clean_stats = clean_with_stats(validated)
+    enriched, enrich_stats = enrich_with_stats(cleaned, default_source=filename)
+    if enriched.empty:
+        raise IngestionError("No usable feedback rows after cleaning.")
+    report = {
+        **clean_stats,
+        **enrich_stats,
+        "column_mapping": mapping,
+    }
+    return enriched, report
 
 
 def ingest(filename: str, content: bytes) -> pd.DataFrame:
-    df = enrich(clean(validate(parse_file(filename, content))), default_source=filename)
-    if df.empty:
-        raise IngestionError("No usable feedback rows after cleaning.")
+    df, _ = ingest_with_report(filename, content)
     return df

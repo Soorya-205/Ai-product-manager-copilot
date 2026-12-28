@@ -2,6 +2,7 @@
 from __future__ import annotations
 import os
 import httpx
+from .token_usage import record_usage
 
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 SYSTEM = ("You help a product manager understand customer feedback. "
@@ -18,8 +19,9 @@ def write_answer(question: str, matches: list[dict]) -> tuple[str | None, dict |
     if not key:
         return None, None
     comments = "\n".join(f"- ({m['mentions']} mentions) {m['text']}" for m in matches)
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
     body = {
-        "model": os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
+        "model": model,
         "temperature": 0.2,
         "messages": [
             {"role": "system", "content": SYSTEM},
@@ -32,6 +34,7 @@ def write_answer(question: str, matches: list[dict]) -> tuple[str | None, dict |
         data = resp.json()
         answer = (data["choices"][0]["message"]["content"] or "").strip() or None
         u = data.get("usage") or {}
+        record_usage("chat", u, model=model, mode="groq")
         usage = {
             "model": body["model"],
             "prompt_tokens": int(u.get("prompt_tokens", 0)),

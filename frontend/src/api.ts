@@ -62,6 +62,33 @@ export interface ProjectListResponse {
   active_project_id: string | null;
 }
 
+export interface FeatureTokenBucket {
+  calls: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
+export interface TokenCallRecord {
+  timestamp: string;
+  feature: string;
+  model: string;
+  mode: string;
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
+export interface TokenUsageSummary {
+  total_tokens: number;
+  prompt_tokens: number;
+  completion_tokens: number;
+  llm_calls: number;
+  local_calls: number;
+  by_feature: Record<string, FeatureTokenBucket>;
+  recent_calls: TokenCallRecord[];
+}
+
 async function handle(pending: Promise<Response>): Promise<Insights> {
   const res = await pending;
   if (!res.ok) {
@@ -177,4 +204,22 @@ export const deleteProject = async (projectId: string): Promise<void> => {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.detail ?? `Request failed (${res.status})`);
   }
+};
+
+export const fetchTokenUsage = async (): Promise<TokenUsageSummary> => {
+  const res = await fetch("/api/token-usage");
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
+  return res.json();
+};
+
+export const resetTokenUsage = async (): Promise<TokenUsageSummary> => {
+  const res = await fetch("/api/token-usage/reset", { method: "POST" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail ?? `Request failed (${res.status})`);
+  }
+  return res.json();
 };

@@ -106,6 +106,24 @@ export interface Validation {
   };
 }
 
+export interface CleaningSample {
+  text: string;
+  reason: "too_short" | "duplicate";
+}
+
+export interface CleaningReport {
+  raw_rows: number;
+  kept_rows: number;
+  retention_pct: number;
+  dropped_short: number;
+  dropped_duplicates: number;
+  whitespace_normalized: number;
+  missing_dates_filled: number;
+  missing_sources_filled: boolean;
+  column_mapping: Record<string, string>;
+  dropped_samples: CleaningSample[];
+}
+
 export interface Insights {
   summary: Summary;
   sentiment: Record<string, number>;
@@ -124,6 +142,7 @@ export interface Insights {
   };
   feedback: FeedbackRow[];
   validation: Validation | null;
+  cleaning?: CleaningReport;
 }
 
 // Acceptance Criteria Generation types

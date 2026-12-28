@@ -8,6 +8,8 @@ import os
 
 import httpx
 
+from .token_usage import record_usage
+
 
 API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
@@ -145,6 +147,7 @@ def generate_acceptance_criteria(
     api_key = os.getenv("GROQ_API_KEY")
 
     if not api_key:
+        record_usage("acceptance_criteria", None, model="local-template", mode="local")
         return _build_fallback_criteria(user_story, context=context, evidence=evidence)
 
     model = os.getenv(
@@ -196,6 +199,12 @@ def generate_acceptance_criteria(
             )
 
         response_data = response.json()
+        record_usage(
+            "acceptance_criteria",
+            response_data.get("usage"),
+            model=model,
+            mode="groq",
+        )
 
         content = (
             response_data["choices"][0]["message"]["content"]

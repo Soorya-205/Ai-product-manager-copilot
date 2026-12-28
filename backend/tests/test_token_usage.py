@@ -1,8 +1,13 @@
-"""Chat replies report how many tokens the LLM used."""
+"""Chat replies and session endpoints report how many tokens the LLM used."""
+import json
 import httpx
+from fastapi.testclient import TestClient
 
 from app import llm
 from app.chat import reply
+from app.main import app
+from app.prd import generate_prd
+from app.token_usage import get_usage_summary, reset_usage
 
 MATCHES = [{"text": "The app is slow", "mentions": 3, "score": 0.9}]
 
@@ -46,3 +51,55 @@ def test_reply_carries_usage(monkeypatch):
     monkeypatch.setattr(chat, "write_answer", lambda q, m: ("Answer", {"total_tokens": 9}))
     r = reply("why is the app slow", {"feedback": [], "pain_points": []})
     assert r["usage"] == {"total_tokens": 9}
+
+
+def test_token_usage_tracking_and_endpoints(monkeypatch):
+    reset_usage()
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+
+    fake_prd = {
+        "title": "Export PDF",
+        "overview": "Export dashboards to PDF.",
+        "problem_statement": "Users cannot export snapshots.",
+        "target_users": ["PMs"],
+        "goals": ["Enable PDF export"],
+        "non_goals": ["PPTX export"],
+        "user_stories": ["As a PM, I want PDF export."],
+        "functional_requirements": ["Add export button"],
+        "non_functional_requirements": ["<5s export"],
+        "success_metrics": ["25% adoption"],
+        "acceptance_criteria": ["Downloads PDF"],
+        "risks_and_mitigations": [{"risk": "Timeout", "mitigation": "Async job"}],
+    }
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": json.dumps(fake_prd)}}],
+                "usage": {
+                    "prompt_tokens": 120,
+                    "completion_tokens": 80,
+                    "total_tokens": 200,
+                },
+            },
+        )
+
+    client_http = httpx.Client(transport=httpx.MockTransport(handler))
+    generate_prd("Export dashboard to PDF", client=client_http)
+
+    summary = get_usage_summary()
+    assert summary["total_tokens"] == 200
+    assert summary["prompt_tokens"] == 120
+    assert summary["completion_tokens"] == 80
+    assert summary["llm_calls"] == 1
+    assert summary["by_feature"]["prd"]["total_tokens"] == 200
+
+    api_client = TestClient(app)
+    res = api_client.get("/api/token-usage")
+    assert res.status_code == 200
+    assert res.json()["total_tokens"] == 200
+
+    reset_res = api_client.post("/api/token-usage/reset")
+    assert reset_res.status_code == 200
+    assert reset_res.json()["total_tokens"] == 0
