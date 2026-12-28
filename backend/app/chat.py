@@ -79,6 +79,28 @@ def _validate(answer: str, matches: list[dict], question: str) -> dict | None:
         return None
 
 
+def _report(question: str, usage: dict | None, validation: dict | None) -> None:
+    """Print tokens and validation in the backend terminal (they are not shown on the website)."""
+    global _total_tokens, _ai_calls
+    lines = ["", f"--- AI answer: {question!r}"]
+    if usage:
+        _ai_calls += 1
+        _total_tokens += usage.get("total_tokens", 0)
+        lines.append(f"Tokens: {usage.get('total_tokens', 0)} ({usage.get('prompt_tokens', 0)} in + "
+                     f"{usage.get('completion_tokens', 0)} out), model {usage.get('model', 'unknown')}")
+        lines.append(f"Since the server started: {_total_tokens} tokens, {_ai_calls} AI call(s)")
+    if validation:
+        lines.append(f"LLM validation: {validation['status'].upper()}")
+        for c in validation["checks"]:
+            mark = "SKIP" if c.get("skipped") else "PASS" if c["passed"] else "FAIL"
+            lines.append(f"  [{mark}] {c['name']}: {c['detail']}")
+    print("\n".join(lines), flush=True)
+
+
+_total_tokens = 0
+_ai_calls = 0
+
+
 def reply(question: str, insights: dict) -> dict:
     """What the website receives: a short answer plus the comments behind it."""
     if not question.strip():
@@ -98,7 +120,12 @@ def reply(question: str, insights: dict) -> dict:
     answer, usage = write_answer(question, matches)
     if not answer:      # no key or the call failed: only the matching comments are shown
         return {"answer": "These comments match your question:", "sources": matches, "usage": usage}
-    return {"answer": answer, "sources": matches, "usage": usage, "validation": _validate(answer, matches, question)}
+    validation = _validate(answer, matches, question)
+    try:
+        _report(question, usage, validation)
+    except Exception as e:      # noqa: BLE001  printing must never break the chat
+        print(f"Could not print the answer report: {e}")
+    return {"answer": answer, "sources": matches, "usage": usage, "validation": validation}
 
 
 if __name__ == "__main__":

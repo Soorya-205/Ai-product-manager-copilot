@@ -33,15 +33,6 @@ export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const total = messages.reduce(
-    (t, m) => ({
-      prompt: t.prompt + (m.usage?.prompt_tokens ?? 0),
-      completion: t.completion + (m.usage?.completion_tokens ?? 0),
-      all: t.all + (m.usage?.total_tokens ?? 0),
-      calls: t.calls + (m.usage ? 1 : 0),
-    }),
-    { prompt: 0, completion: 0, all: 0, calls: 0 },
-  );
   // History is kept per project (or per dataset when there is no project), so each chat matches its data.
   const [storageKey, setStorageKey] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -83,11 +74,6 @@ export default function Chat() {
       <div className="chat-head">
         <div className="chat-avatar">✦</div>
         <div><b>AI Product Assistant</b><small>Answers come from your customer feedback</small></div>
-        {total.calls > 0 && (
-          <span className="token-total" title={`Prompt ${total.prompt} + completion ${total.completion}`}>
-            Session: {total.all.toLocaleString()} tokens · {total.calls} AI {total.calls === 1 ? "call" : "calls"}
-          </span>
-        )}
         {messages.length > 0 && <button type="button" className="chat-clear" onClick={() => setMessages([])}>Clear chat</button>}
       </div>
 
@@ -107,30 +93,7 @@ export default function Chat() {
             {m.role === "assistant" && <div className="chat-avatar">✦</div>}
             <div className={`bubble${m.error ? " error" : ""}`}>
               <p>{m.text}</p>
-              {m.role === "assistant" && !m.error && (
-                <div className="token-line">
-                  {m.usage
-                    ? `${m.usage.total_tokens} tokens (${m.usage.prompt_tokens} in + ${m.usage.completion_tokens} out) · ${m.usage.model}`
-                    : "0 tokens · answered without the LLM"}
-                </div>
-              )}
-              {m.validation && (
-                <details className={`validation ${m.validation.status}`}>
-                  <summary>
-                    {m.validation.status === "warning"
-                      ? "⚠ Check this answer against the sources"
-                      : m.validation.status === "computed"
-                        ? "✓ Computed from the analysis"
-                        : "✓ Checked against the source comments"}
-                  </summary>
-                  <ul>
-                    {m.validation.checks.map((c) => (
-                      <li key={c.name} className={c.passed ? "ok" : "bad"}>{c.skipped ? "–" : c.passed ? "✓" : "✕"} {c.detail}</li>
-                    ))}
-                  </ul>
-                </details>
-              )}
-              {m.sources && m.sources.length > 0 && (
+              {!m.usage && m.sources && m.sources.length > 0 && (
                 <div className="sources">
                   <span>Sources</span>
                   {m.sources.map((s) => <q key={s.text}>{s.text} <em>{s.mentions} mentions</em></q>)}
