@@ -6,6 +6,7 @@ from pathlib import Path
 import pandas as pd
 from .ingestion import ingest
 from .llm import write_answer
+from .llm_validation import check_answer
 from .nlp import embeddings
 from .pipeline import analyze
 
@@ -32,7 +33,12 @@ def search(question: str, df: pd.DataFrame, top_k: int = 5) -> list[dict]:
 
 
 def _example(insights: dict, kind: str, theme: str) -> str:
-    return next((f["text"] for f in insights["feedback"] if f["type"] == kind and f["theme"] == theme), "")
+    """A short comment for this theme: the first one of readable length, cut at about 100 characters."""
+    texts = [" ".join(f["text"].split()) for f in insights["feedback"] if f["type"] == kind and f["theme"] == theme]
+    if not texts:
+        return ""
+    text = next((t for t in texts if 30 <= len(t) <= 100), texts[0])
+    return text if len(text) <= 100 else text[:100].rsplit(" ", 1)[0] + "..."
 
 
 def answer_top(question: str, insights: dict) -> list[str] | None:
@@ -50,8 +56,13 @@ def answer_top(question: str, insights: dict) -> list[str] | None:
         ranked = sorted(counts.items(), key=lambda kv: -kv[1])[:3]
         return [f"{t}: {n} mentions, e.g. \"{_example(insights, 'praise', t)}\"" for t, n in ranked]
     if re.search(r"\b(complain\w*|problems?|issues?|pain|bugs?|frustrat\w*)\b", q):
-        return [f"{t['theme']}: {t['mentions']} mentions, e.g. \"{_example(insights, 'pain_point', t['theme'])}\""
-                for t in insights["themes"][:3]]
+        named = [t for t in insights["themes"] if not t["theme"].startswith("Emerging")]
+        lines = [f"{t['theme']}: {t['mentions']} mentions, e.g. \"{_example(insights, 'pain_point', t['theme'])}\""
+                 for t in named[:3]]
+        other = sum(t["mentions"] for t in insights["themes"] if t["theme"].startswith("Emerging"))
+        if other:
+            lines.append(f"Also: {other} mentions don't fit a named theme.")
+        return lines
     return None
 
 
@@ -61,6 +72,43 @@ HELP = re.compile(r"\b(help|what can you do|what can i ask)\b", re.I)
 HELP_TEXT = ("I answer questions about your customer feedback. Try: "
              "\"What are users complaining about most?\", \"Which features are requested most?\", "
              "\"What do users like most?\" or \"Why is the app slow?\"")
+
+
+# "Most / top" answers are counted straight from the analysis, so there is nothing for the LLM to get wrong.
+COMPUTED = {"status": "computed", "warnings": [],
+            "checks": [{"name": "computed", "passed": True,
+                        "detail": "Counted directly from the analysis, not written by the AI."}]}
+
+
+def _validate(answer: str, matches: list[dict], question: str) -> dict | None:
+    """Check the AI's answer against its sources. A failure here must never break the chat."""
+    try:
+        return check_answer(answer, matches, question)
+    except Exception as e:      # noqa: BLE001
+        print(f"Answer validation failed: {e}")
+        return None
+
+
+def _report(question: str, usage: dict | None, validation: dict | None) -> None:
+    """Print tokens and validation in the backend terminal (they are not shown on the website)."""
+    global _total_tokens, _ai_calls
+    lines = ["", f"--- AI answer: {question!r}"]
+    if usage:
+        _ai_calls += 1
+        _total_tokens += usage.get("total_tokens", 0)
+        lines.append(f"Tokens: {usage.get('total_tokens', 0)} ({usage.get('prompt_tokens', 0)} in + "
+                     f"{usage.get('completion_tokens', 0)} out), model {usage.get('model', 'unknown')}")
+        lines.append(f"Since the server started: {_total_tokens} tokens, {_ai_calls} AI call(s)")
+    if validation:
+        lines.append(f"LLM validation: {validation['status'].upper()}")
+        for c in validation["checks"]:
+            mark = "SKIP" if c.get("skipped") else "PASS" if c["passed"] else "FAIL"
+            lines.append(f"  [{mark}] {c['name']}: {c['detail']}")
+    print("\n".join(lines), flush=True)
+
+
+_total_tokens = 0
+_ai_calls = 0
 
 
 def reply(question: str, insights: dict) -> dict:
@@ -75,12 +123,19 @@ def reply(question: str, insights: dict) -> dict:
         return {"answer": HELP_TEXT, "sources": []}
     top = answer_top(question, insights)
     if top is not None:
-        return {"answer": "\n".join(top) or "Nothing found in the analysis.", "sources": []}
+        return {"answer": "\n".join(top) or "Nothing found in the analysis.", "sources": [], "validation": COMPUTED}
     matches = search(question, pd.DataFrame(insights["feedback"]))
     if not matches:
         return {"answer": "I don't have enough information to answer that.", "sources": []}
-    answer = write_answer(question, matches) or "These comments match your question:"
-    return {"answer": answer, "sources": matches}
+    answer, usage = write_answer(question, matches)
+    if not answer:      # no key or the call failed: only the matching comments are shown
+        return {"answer": "These comments match your question:", "sources": matches, "usage": usage}
+    validation = _validate(answer, matches, question)
+    try:
+        _report(question, usage, validation)
+    except Exception as e:      # noqa: BLE001  printing must never break the chat
+        print(f"Could not print the answer report: {e}")
+    return {"answer": answer, "sources": matches, "usage": usage, "validation": validation}
 
 
 if __name__ == "__main__":

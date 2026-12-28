@@ -1,8 +1,26 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { askChat, ChatReply } from "../api";
+import { askChat, AnswerValidation, ChatReply, TokenUsage } from "../api";
 import "./Chat.css";
 
-type Message = { role: "user" | "assistant"; text: string; sources?: ChatReply["sources"]; error?: boolean };
+type Message = { role: "user" | "assistant"; text: string; sources?: ChatReply["sources"]; usage?: TokenUsage | null; validation?: AnswerValidation | null; error?: boolean };
+
+const MAX_SAVED = 100;      // keep the newest 100 messages per chat
+
+function loadHistory(key: string): Message[] {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.text === "string") : [];
+  } catch { return []; }      // private window or broken data: start with an empty chat
+}
+
+function saveHistory(key: string, messages: Message[]) {
+  try {
+    const keep = messages.filter((m) => !m.error).slice(-MAX_SAVED);
+    if (keep.length) localStorage.setItem(key, JSON.stringify(keep));
+    else localStorage.removeItem(key);
+  } catch { /* storage full or blocked: the chat still works, it just won't be remembered */ }
+}
 
 const SUGGESTIONS = [
   "Which features are requested most?",
@@ -15,17 +33,35 @@ export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  // History is kept per project (or per dataset when there is no project), so each chat matches its data.
+  const [storageKey, setStorageKey] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/health")
+      .then((r) => r.json())
+      .catch(() => ({}))
+      .then((h: { active_project_id?: string | null; source?: string | null }) => {
+        if (!alive) return;
+        const key = `chat-history:${h.active_project_id ?? h.source ?? "default"}`;
+        setMessages(loadHistory(key));
+        setStorageKey(key);
+      });
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => { if (storageKey) saveHistory(storageKey, messages); }, [storageKey, messages]);
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, busy]);
 
   async function send(text: string) {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || !storageKey) return;
     setMessages((m) => [...m, { role: "user", text }]);
     setInput(""); setBusy(true);
     try {
       const r = await askChat(text);
-      setMessages((m) => [...m, { role: "assistant", text: r.answer, sources: r.sources }]);
+      setMessages((m) => [...m, { role: "assistant", text: r.answer, sources: r.sources, usage: r.usage, validation: r.validation }]);
     } catch (err) {
       setMessages((m) => [...m, { role: "assistant", text: (err as Error).message, error: true }]);
     } finally { setBusy(false); }
@@ -57,7 +93,7 @@ export default function Chat() {
             {m.role === "assistant" && <div className="chat-avatar">✦</div>}
             <div className={`bubble${m.error ? " error" : ""}`}>
               <p>{m.text}</p>
-              {m.sources && m.sources.length > 0 && (
+              {!m.usage && m.sources && m.sources.length > 0 && (
                 <div className="sources">
                   <span>Sources</span>
                   {m.sources.map((s) => <q key={s.text}>{s.text} <em>{s.mentions} mentions</em></q>)}
